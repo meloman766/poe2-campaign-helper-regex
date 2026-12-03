@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RegexChecks</RootNamespace>
+    <AssemblyName>RegexChecks</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\RegexBuilder.cs" Link="RegexBuilder.cs" />
+    <Compile Include="..\VendorSettings.cs" Link="VendorSettings.cs" />
+  </ItemGroup>
+
+</Project>
