@@ -25,7 +25,7 @@ namespace VendorRegex
         private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
 
-        private const string PluginVersion = "2.0.3";
+        private const string PluginVersion = "2.0.4";
 
         private DiagnosticLog? log;
 
@@ -276,7 +276,7 @@ namespace VendorRegex
                 return;
             }
 
-            ImGui.SetNextWindowPos(this.Settings.ButtonPosition, ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowPos(this.Settings.ButtonPosition, ImGuiCond.Always);
             ImGui.SetNextWindowBgAlpha(this.Settings.ButtonAlpha);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(6f, 4f));
 
@@ -292,7 +292,6 @@ namespace VendorRegex
 
             var scale = Math.Clamp(this.Settings.ButtonScale, 0.8f, 2f);
             ImGui.SetWindowFontScale(scale);
-            this.Settings.ButtonPosition = ImGui.GetWindowPos();
 
             this.frameCounter++;
             if (this.frameCounter % 300 == 1)
