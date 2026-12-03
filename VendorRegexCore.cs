@@ -25,7 +25,7 @@ namespace VendorRegex
         private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
 
-        private const string PluginVersion = "2.0.2";
+        private const string PluginVersion = "2.0.3";
 
         private DiagnosticLog? log;
 
@@ -304,6 +304,34 @@ namespace VendorRegex
                                $"display=({display.X:F0}x{display.Y:F0}) show={this.Settings.ShowButton}");
             }
 
+            // Drag grip: a few dots on the left. It is an InvisibleButton, so it can be grabbed
+            // without looking like a second button.
+            var gripHeight = ImGui.GetFrameHeight();
+            var gripSize = new Vector2(14f * scale, gripHeight);
+            ImGui.InvisibleButton("##drag", gripSize);
+            var gripMin = ImGui.GetItemRectMin();
+            var gripMax = ImGui.GetItemRectMax();
+            var gripCenterX = (gripMin.X + gripMax.X) * 0.5f;
+            var drawList = ImGui.GetWindowDrawList();
+            var gripColor = ImGui.GetColorU32(new Vector4(0.75f, 0.75f, 0.80f, 0.9f));
+            for (var dot = 0; dot < 3; dot++)
+            {
+                var dotY = gripMin.Y + (gripHeight * (dot + 1) / 4f);
+                drawList.AddCircleFilled(new Vector2(gripCenterX, dotY), 1.6f * scale, gripColor);
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("потяни, чтобы перетащить");
+            }
+
+            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            {
+                this.Settings.ButtonPosition += ImGui.GetIO().MouseDelta;
+            }
+
+            ImGui.SameLine();
+
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.16f, 0.20f, 0.30f, 1f));
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.24f, 0.30f, 0.44f, 1f));
             ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.30f, 0.38f, 0.55f, 1f));
@@ -327,8 +355,9 @@ namespace VendorRegex
                 ImGui.SetTooltip(this.lastRegex.Length > 0 ? this.lastRegex : "пусто: проверь настройки");
             }
 
-            // Drag the button anywhere with the mouse.
-            if (ImGui.IsWindowHovered() && ImGui.IsMouseDragging(ImGuiMouseButton.Left) && !ImGui.IsAnyItemActive())
+            // Background drag too, as long as no item is being clicked.
+            if (ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() &&
+                ImGui.IsMouseDragging(ImGuiMouseButton.Left) && !ImGui.IsAnyItemActive())
             {
                 this.Settings.ButtonPosition += ImGui.GetIO().MouseDelta;
             }
