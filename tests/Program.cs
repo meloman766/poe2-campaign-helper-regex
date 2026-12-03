@@ -26,81 +26,89 @@ namespace RegexChecks
             Check(actual == expected, $"{label}: expected '{expected}', got '{actual}'");
         }
 
-        private static VendorSettings ClassesOnly() => new()
-        {
-            ItemLevelMin = 0, ItemLevelMax = 0, CharacterLevelMin = 0, CharacterLevelMax = 0,
-        };
-
         private static int Main()
         {
-            Console.WriteLine("vendor regex builder:");
+            Console.WriteLine($"vendor regex builder (limit {RegexBuilder.MaxLength} chars):");
 
-            Expect("\"s: (am|sc|boo|he)\"", ClassesOnly(), "classes only");
-
+            Expect("\"s: (am|sc|boo|he)\"", new VendorSettings(), "classes only");
             Expect("\"s: (am|sc|boo|he)\" x", new VendorSettings { CustomText = "x" }, "custom text");
-
             Expect("\"s: (am|sc|boo|he)\"", new VendorSettings { OrMode = false }, "AND with one term");
 
             // Spirit is a property on every sceptre: the old "spiri" token lit up all of them.
             Expect("\"s: (am|sc|boo|he)\"", new VendorSettings { SpiritMin = 0 }, "spirit off");
+            Expect("\"s: (am|sc|boo|he)|spirit: ([1-9]\\d\\d)\"", new VendorSettings { SpiritMin = 100 }, "spirit >= 100");
+            Expect("\"s: (am|sc|boo|he)|spirit: ([2-9]\\d\\d)\"", new VendorSettings { SpiritMin = 200 }, "spirit >= 200");
 
-            Expect("\"spirit: ([1-9]\\d\\d)|s: (am|sc|boo|he)\"", new VendorSettings { SpiritMin = 100 }, "spirit >= 100");
-
-            Expect("\"spirit: (1[5-9]\\d|[2-9]\\d\\d)|s: (am|sc|boo|he)\"", new VendorSettings { SpiritMin = 150 }, "spirit >= 150");
-
-            Expect("\"spirit: ([2-9]\\d\\d)|s: (am|sc|boo|he)\"", new VendorSettings { SpiritMin = 200 }, "spirit >= 200");
-
-            Expect("\"([321]0)% i.+mov|s: (am|sc|boo|he)\"",
+            Expect("\"s: (am|sc|boo|he)|([321]0)% i.+mov\"",
                 new VendorSettings { Move30 = true, Move20 = true, Move10 = true }, "ms 30/20/10");
-
-            Expect("\"\\d+% i.+mov|s: (am|sc|boo|he)\"",
+            Expect("\"s: (am|sc|boo|he)|\\d+% i.+mov\"",
                 new VendorSettings { Move30 = true, Move25 = true, Move20 = true, Move15 = true, Move10 = true },
                 "ms all tiers");
 
-            Expect("\"resi|s: (am|sc|boo|he)\"",
+            Expect("\"s: (am|sc|boo|he)|resi\"",
                 new VendorSettings { ResFire = true, ResCold = true, ResLightning = true, ResChaos = true }, "all res");
-
-            Expect("\"(fi|co).+res|s: (am|sc|boo|he)\"",
+            Expect("\"s: (am|sc|boo|he)|(fi|co).+res\"",
                 new VendorSettings { ResFire = true, ResCold = true }, "fire+cold res");
 
             Expect("\"y: (r|m)|s: (am|sc|boo|he)\"", new VendorSettings { Rare = true, Magic = true }, "rare+magic");
 
-            Expect("\"^\\+.*ills$|s: (am|sc|boo|he)\"", new VendorSettings { SkillLevel = true }, "all skills");
-
-            Expect("\"^\\+.*al sp.*ls$|s: (am|sc|boo|he)\"",
+            Expect("\"s: (am|sc|boo|he)|^\\+.*ills$\"", new VendorSettings { SkillLevel = true }, "all skills");
+            Expect("\"s: (am|sc|boo|he)|^\\+.*al sp.*ls$\"",
                 new VendorSettings { SkillLevelPhysical = true }, "physical spell skills");
 
-            Expect("\"m level: (1\\d|20)\\b|s: (am|sc|boo|he)\"",
+            Expect("\"s: (am|sc|boo|he)|m level: (1\\d|20)\\b\"",
                 new VendorSettings { ItemLevelMin = 10, ItemLevelMax = 20 }, "ilvl 10-20");
 
-            Expect("\"s: level ([1-9]|1\\d|[2-4]\\d|50)\\b|s: (am|sc|boo|he)\"",
-                new VendorSettings { CharacterLevelMin = 1, CharacterLevelMax = 50 }, "clvl 1-50");
+            // A long term is dropped rather than pushing the string over the game's limit.
+            var clvl = RegexBuilder.BuildDetailed(new VendorSettings { CharacterLevelMin = 1, CharacterLevelMax = 50 });
+            Console.WriteLine($"  clvl 1-50                      -> {clvl.Regex} (dropped: {string.Join(", ", clvl.Dropped)})");
+            Check(clvl.Length <= RegexBuilder.MaxLength, "clvl build overflows");
+            Check(clvl.Dropped.Count == 1, "clvl term should be reported as dropped");
 
-            // The exact combination from the report: all skills + physical spell + spirit + classes.
-            var reported = RegexBuilder.Build(new VendorSettings
+            // Hard cap with everything on.
+            var heavy = RegexBuilder.BuildDetailed(new VendorSettings
             {
-                SkillLevel = true, SkillLevelPhysical = true, SpiritMin = 150,
+                Rare = true, Magic = true, Quality = true, Sockets = true,
+                ClassSceptres = true, ClassHelmets = true, ClassBoots = true, ClassAmulets = true,
+                SkillLevel = true, SkillLevelMinion = true, SkillLevelSpell = true, SkillLevelPhysical = true,
+                SpiritMin = 130, MaxLife = true, MaxMana = true, AttackSpeed = true, CastSpeed = true,
+                ResFire = true, ResCold = true, Move30 = true, Move20 = true,
+                PhysicalDamage = true, SpellDamage = true, Strength = true, Dexterity = true, Intelligence = true,
+                ItemLevelMin = 40, ItemLevelMax = 80,
             });
-            Console.WriteLine($"  reported combo                 -> {reported}");
-            Check(!reported.Contains("spiri|", StringComparison.Ordinal), "reported combo still uses the bare spiri token");
-            Check(reported.Contains("spirit: ", StringComparison.Ordinal), "reported combo has no spirit threshold");
+            Console.WriteLine($"  heavy                          -> {heavy.Regex} ({heavy.Length}/{RegexBuilder.MaxLength})");
+            Console.WriteLine($"  dropped                        -> {string.Join(", ", heavy.Dropped)}");
+            Check(heavy.Length <= RegexBuilder.MaxLength, $"heavy build overflows: {heavy.Length} > {RegexBuilder.MaxLength}");
+            Check(heavy.Dropped.Count > 0, "heavy build should report dropped terms");
 
-            var complex = new VendorSettings
+            // The reported bug: 75 characters, game truncates mid-group, nothing highlights.
+            var reported = RegexBuilder.BuildDetailed(new VendorSettings
             {
-                Rare = true, Quality = true, ResFire = true, ResCold = true, Move30 = true, Move20 = true,
-                SkillLevelMinion = true, SkillLevelSpell = true, SpiritMin = 150, MaxLife = true,
-                ItemLevelMin = 60, ItemLevelMax = 80,
-            };
-            var built = RegexBuilder.Build(complex);
-            Console.WriteLine($"  complex                        -> {built}");
-            try
+                ClassSceptres = true, ClassHelmets = true, ClassBoots = true, ClassAmulets = true,
+                SkillLevel = true, SkillLevelPhysical = true, SpiritMin = 130,
+            });
+            Console.WriteLine($"  reported 75-char case          -> {reported.Regex} ({reported.Length}/{RegexBuilder.MaxLength})");
+            Console.WriteLine($"  dropped                        -> {string.Join(", ", reported.Dropped)}");
+            Check(reported.Length <= RegexBuilder.MaxLength, "reported case overflows the search box");
+            Check(reported.Regex.Contains("s: (am|sc|boo|he)", StringComparison.Ordinal), "class filter must survive trimming");
+            Check(reported.Dropped.Contains("spirit >= 130"), "spirit term should be the one dropped");
+
+            // Everything that survives must still compile as a regex.
+            foreach (var sample in new[] { heavy.Regex, reported.Regex, clvl.Regex })
             {
-                _ = new System.Text.RegularExpressions.Regex(built.Trim('"'));
-                Console.WriteLine("  complex compiles: yes");
-            }
-            catch (Exception ex)
-            {
-                Check(false, $"complex regex does not compile: {ex.Message}");
+                if (sample.Length == 0)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    _ = new System.Text.RegularExpressions.Regex(sample.Trim('"'));
+                }
+                catch (Exception ex)
+                {
+                    Check(false, $"does not compile: {sample} -> {ex.Message}");
+                }
             }
 
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");

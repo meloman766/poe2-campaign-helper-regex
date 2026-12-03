@@ -7,42 +7,414 @@ namespace VendorRegex
     using System;
     using System.Collections.Generic;
     using System.Globalization;
+    using System.Linq;
     using System.Text;
+
+    /// <summary>Result of building the search string: the string itself plus what did not fit.</summary>
+    public sealed class RegexBuildResult
+    {
+        /// <summary>Gets or sets the search string, quotes included.</summary>
+        public string Regex { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the number of characters used.</summary>
+        public int Length => this.Regex.Length;
+
+        /// <summary>Gets the labels of the terms that did not fit into the search box.</summary>
+        public List<string> Dropped { get; } = new();
+    }
 
     /// <summary>
     ///     Builds the vendor / stash search string from <see cref="VendorSettings"/>.
     ///     <para>
-    ///     Port of the vendor generator from https://poe2.re (veiset/poe2.re, src/pages/vendor/VendorResult.ts).
-    ///     The trick behind the short tokens is that the game shows property labels as text:
-    ///     "Rarity: Rare" contains "y: r", "Class: Sceptre" contains "s: sc",
+    ///     Port of the vendor generator from https://poe2.re (veiset/poe2.re,
+    ///     src/pages/vendor/VendorResult.ts). The tokens rely on the game printing property labels as
+    ///     text: "Rarity: Rare" contains "y: r", "Class: Sceptre" contains "s: sc",
     ///     "Quality: +20%" contains "y: +", "Required Level: 12" contains "s: level".
+    ///     </para>
+    ///     <para>
+    ///     The game caps the search box at 50 characters, so terms carry a priority and the builder
+    ///     drops the least important ones instead of letting the game truncate the string mid-group.
     ///     </para>
     /// </summary>
     public static class RegexBuilder
     {
-        /// <summary>Builds the search string.</summary>
-        public static string Build(VendorSettings settings)
+        /// <summary>Maximum length the game accepts in the search box.</summary>
+        public const int MaxLength = 50;
+
+        private readonly record struct Term(string Text, int Priority, string Label);
+
+        /// <summary>Builds the search string, trimmed to the game's limit.</summary>
+        public static string Build(VendorSettings settings) => BuildDetailed(settings).Regex;
+
+        /// <summary>Builds the search string and reports which terms were dropped for length.</summary>
+        public static RegexBuildResult BuildDetailed(VendorSettings settings)
         {
-            var terms = new List<string>();
-            AddItemProperties(settings, terms);
-            AddItemType(settings, terms);
-            AddLevelRange(settings.ItemLevelMin, settings.ItemLevelMax, "m level: ", terms);
-            AddLevelRange(settings.CharacterLevelMin, settings.CharacterLevelMax, "s: level ", terms);
-            AddResistances(settings, terms);
-            AddMovement(settings, terms);
-            AddMods(settings, terms);
-            AddClasses(settings, terms);
+            var terms = CollectTerms(settings);
+            var result = new RegexBuildResult();
 
-            terms.RemoveAll(string.IsNullOrWhiteSpace);
+            if (terms.Count == 0)
+            {
+                return result;
+            }
 
-            var body = terms.Count == 0
-                ? string.Empty
-                : settings.OrMode
-                    ? "\"" + string.Join("|", terms) + "\""
-                    : string.Concat(terms.ConvertAll(t => "\"" + t + "\" ")).TrimEnd();
+            var ordered = terms.OrderByDescending(t => t.Priority).ToList();
+
+            if (settings.OrMode)
+            {
+                // One quoted group: "a|b|c" -> 2 quotes + separators.
+                var budget = MaxLength - 2;
+                var chosen = new List<string>();
+                var used = 0;
+
+                foreach (var term in ordered)
+                {
+                    if (TryFit(term, chosen, used, budget, out var text, out var added))
+                    {
+                        chosen.Add(text);
+                        used += added;
+                    }
+                    else
+                    {
+                        result.Dropped.Add(term.Label);
+                    }
+                }
+
+                result.Regex = chosen.Count == 0 ? string.Empty : "\"" + string.Join("|", chosen) + "\"";
+            }
+            else
+            {
+                // AND mode: each term is its own quoted group separated by spaces.
+                var chosen = new List<string>();
+                var used = 0;
+
+                foreach (var term in ordered)
+                {
+                    var cost = term.Text.Length + 3; // two quotes + separator
+                    if (used + cost <= MaxLength)
+                    {
+                        chosen.Add(term.Text);
+                        used += cost;
+                    }
+                    else
+                    {
+                        var compact = term.Text.Trim('^', '$');
+                        var compactCost = compact.Length + 3;
+                        if (used + compactCost <= MaxLength)
+                        {
+                            chosen.Add(compact);
+                            used += compactCost;
+                        }
+                        else
+                        {
+                            result.Dropped.Add(term.Label);
+                        }
+                    }
+                }
+
+                result.Regex = string.Join(" ", chosen.Select(t => "\"" + t + "\""));
+            }
 
             var custom = settings.CustomText?.Trim() ?? string.Empty;
-            return string.IsNullOrEmpty(custom) ? body : (body + " " + custom).Trim();
+            if (custom.Length > 0)
+            {
+                if (result.Regex.Length + 1 + custom.Length <= MaxLength)
+                {
+                    result.Regex = (result.Regex + " " + custom).Trim();
+                }
+                else
+                {
+                    result.Dropped.Add("свой текст");
+                }
+            }
+
+            return result;
+        }
+
+        private static bool TryFit(Term term, List<string> chosen, int used, int budget, out string text, out int added)
+        {
+            var separator = chosen.Count > 0 ? 1 : 0;
+            added = term.Text.Length + separator;
+            text = term.Text;
+
+            if (used + added <= budget)
+            {
+                return true;
+            }
+
+            // Anchors cost two characters and are rarely worth them when space is tight.
+            var compact = term.Text.Trim('^', '$');
+            var compactAdded = compact.Length + separator;
+            if (used + compactAdded <= budget)
+            {
+                text = compact;
+                added = compactAdded;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static List<Term> CollectTerms(VendorSettings s)
+        {
+            var terms = new List<Term>(64);
+
+            void Add(string text, int priority, string label) => terms.Add(new Term(text, priority, label));
+
+            // Rarity narrows hardest, class narrows the second hardest.
+            var rarities = new List<string>();
+            if (s.Rare)
+            {
+                rarities.Add("r");
+            }
+
+            if (s.Magic)
+            {
+                rarities.Add("m");
+            }
+
+            if (s.Normal)
+            {
+                rarities.Add("n");
+            }
+
+            if (rarities.Count is > 0 and < 3)
+            {
+                Add(rarities.Count > 1 ? $"y: ({string.Join("|", rarities)})" : $"y: {rarities[0]}", 110, "редкость");
+            }
+
+            if (s.Quality)
+            {
+                Add("y: \\+", 105, "quality");
+            }
+
+            if (s.Sockets)
+            {
+                Add("ts: S", 104, "sockets");
+            }
+
+            var classes = new List<string>();
+            void Class(bool on, string token) { if (on) classes.Add(token); }
+            Class(s.ClassAmulets, "am");
+            Class(s.ClassRings, "ri");
+            Class(s.ClassBelts, "be");
+            Class(s.ClassWands, "wa");
+            Class(s.ClassSceptres, "sc");
+            Class(s.ClassQuivers, "qui");
+            Class(s.ClassGloves, "gl");
+            Class(s.ClassBoots, "boo");
+            Class(s.ClassBodyArmours, "bod");
+            Class(s.ClassHelmets, "he");
+            Class(s.ClassFoci, "fo");
+            Class(s.ClassShields, "sh");
+            Class(s.ClassBucklers, "bu");
+            if (classes.Count > 0)
+            {
+                Add(classes.Count == 1 ? $"s: {classes[0]}" : $"s: ({string.Join("|", classes)})", 100, "классы");
+            }
+
+            // Explicit mods: skill levels are the reason this tool exists.
+            void Mod(bool on, string text, int priority, string label) { if (on) Add(text, priority, label); }
+            Mod(s.SkillLevelMinion, "^\\+.*ion skills$", 95, "+ minion skills");
+            Mod(s.SkillLevelSpell, "^\\+.*all sp.*ls$", 94, "+ spell skills");
+            Mod(s.SkillLevel, "^\\+.*ills$", 93, "+ skills");
+            Mod(s.SkillLevelMelee, "^\\+.*ee skills$", 92, "+ melee skills");
+            Mod(s.SkillLevelProjectile, "^\\+.*ile skills$", 91, "+ projectile skills");
+            Mod(s.SkillLevelFire, "^\\+.*re sp.*ls$", 90, "+ fire spell");
+            Mod(s.SkillLevelCold, "^\\+.*ld sp.*ls$", 89, "+ cold spell");
+            Mod(s.SkillLevelLightning, "^\\+.*ng sp.*ls$", 88, "+ lightning spell");
+            Mod(s.SkillLevelPhysical, "^\\+.*al sp.*ls$", 87, "+ physical spell");
+
+            if (BuildSpiritMin(s.SpiritMin) is { } spirit)
+            {
+                Add(spirit, 85, $"spirit >= {s.SpiritMin}");
+            }
+
+            Mod(s.Rarity, "d rari", 84, "item rarity");
+            Mod(s.MaxLife, "\\d.+m life", 80, "max life");
+            Mod(s.MaxMana, "\\d.+mana", 79, "max mana");
+            Mod(s.AttackSpeed, "ck spe", 70, "attack speed");
+            Mod(s.CastSpeed, "st spe", 69, "cast speed");
+
+            var movement = MovementTerm(s);
+            if (movement != null)
+            {
+                Add(movement, 75, "скорость бега");
+            }
+
+            var res = ResistanceTerm(s);
+            if (res != null)
+            {
+                Add(res, 60, "резисты");
+            }
+
+            var elemental = new List<string>();
+            if (s.ColdDamage)
+            {
+                elemental.Add("co");
+            }
+
+            if (s.ChaosDamage)
+            {
+                elemental.Add("ch");
+            }
+
+            if (s.FireDamage)
+            {
+                elemental.Add("f");
+            }
+
+            if (s.LightningDamage)
+            {
+                elemental.Add("l");
+            }
+
+            var elementalPart = s.ElementalDamage ? "[cfl]" : string.Join("|", elemental);
+            if (elementalPart.Length > 0)
+            {
+                var elementalString = elementalPart.Contains('|') ? $"({elementalPart})" : elementalPart;
+                Add($"\\d {elementalString}.+da", 55, "elemental damage");
+            }
+
+            Mod(s.PhysicalDamage, "ph.*da", 54, "physical damage");
+            Mod(s.SpellDamage, "ell.*ge$", 53, "spell damage");
+
+            var attributes = new List<string>();
+            if (s.Strength)
+            {
+                attributes.Add("str");
+            }
+
+            if (s.Dexterity)
+            {
+                attributes.Add("d");
+            }
+
+            if (s.Intelligence)
+            {
+                attributes.Add("int");
+            }
+
+            if (attributes.Count > 0)
+            {
+                Add($"o (all a|{string.Join("|", attributes)})", 50, "атрибуты");
+            }
+
+            var itemLevel = BuildLevelRange(s.ItemLevelMin, s.ItemLevelMax, "m level: ");
+            if (itemLevel != null)
+            {
+                Add(itemLevel, 40, "уровень предмета");
+            }
+
+            var charLevel = BuildLevelRange(s.CharacterLevelMin, s.CharacterLevelMax, "s: level ");
+            if (charLevel != null)
+            {
+                Add(charLevel, 39, "уровень персонажа");
+            }
+
+            return terms;
+        }
+
+        private static string? MovementTerm(VendorSettings s)
+        {
+            var zeros = new List<string>();
+            var fives = new List<string>();
+
+            if (s.Move30)
+            {
+                zeros.Add("30");
+            }
+
+            if (s.Move20)
+            {
+                zeros.Add("20");
+            }
+
+            if (s.Move10)
+            {
+                zeros.Add("10");
+            }
+
+            if (s.Move25)
+            {
+                fives.Add("25");
+            }
+
+            if (s.Move15)
+            {
+                fives.Add("15");
+            }
+
+            var total = zeros.Count + fives.Count;
+            if (total == 0)
+            {
+                return null;
+            }
+
+            if (total == 1)
+            {
+                return $"{(zeros.Count == 1 ? zeros[0] : fives[0])}% i.+mov";
+            }
+
+            if (total == 5)
+            {
+                return "\\d+% i.+mov";
+            }
+
+            var zeroPart = zeros.Count > 1
+                ? "[" + string.Concat(zeros.ConvertAll(z => z[0].ToString())) + "]0"
+                : string.Join("|", zeros);
+            var fivePart = fives.Count > 1
+                ? "[" + string.Concat(fives.ConvertAll(f => f[0].ToString())) + "]5"
+                : string.Join("|", fives);
+
+            var parts = new List<string>();
+            if (zeroPart.Length > 0)
+            {
+                parts.Add(zeroPart);
+            }
+
+            if (fivePart.Length > 0)
+            {
+                parts.Add(fivePart);
+            }
+
+            return $"({string.Join("|", parts)})% i.+mov";
+        }
+
+        private static string? ResistanceTerm(VendorSettings s)
+        {
+            var res = new List<string>();
+            if (s.ResFire)
+            {
+                res.Add("fi");
+            }
+
+            if (s.ResCold)
+            {
+                res.Add("co");
+            }
+
+            if (s.ResLightning)
+            {
+                res.Add("li");
+            }
+
+            if (s.ResChaos)
+            {
+                res.Add("ch");
+            }
+
+            if (res.Count == 0)
+            {
+                return null;
+            }
+
+            if (res.Count == 4)
+            {
+                return "resi";
+            }
+
+            return res.Count > 1 ? $"({string.Join("|", res)}).+res" : $"{res[0]}.+res";
         }
 
         /// <summary>
@@ -76,384 +448,12 @@ namespace VendorRegex
                     : $"spirit: ([{hundreds}-9]\\d\\d)";
             }
 
-            var firstHundred = hundreds == 1 ? "1" : hundreds.ToString(CultureInfo.InvariantCulture);
-            var lower = tens;
-            var firstPart = tens >= 9 ? $"{firstHundred}9\\d" : $"{firstHundred}[{lower}-9]\\d";
+            var firstHundred = hundreds.ToString(CultureInfo.InvariantCulture);
+            var firstPart = tens >= 9 ? $"{firstHundred}9\\d" : $"{firstHundred}[{tens}-9]\\d";
             var fromNext = hundreds + 1;
             return fromNext <= 9
                 ? $"spirit: ({firstPart}|[{fromNext}-9]\\d\\d)"
                 : $"spirit: ({firstPart})";
-        }
-
-        private static void AddItemProperties(VendorSettings s, List<string> terms)
-        {
-            if (s.Quality)
-            {
-                terms.Add("y: \\+");
-            }
-
-            if (s.Sockets)
-            {
-                terms.Add("ts: S");
-            }
-        }
-
-        private static void AddItemType(VendorSettings s, List<string> terms)
-        {
-            var types = new List<string>();
-            if (s.Rare)
-            {
-                types.Add("r");
-            }
-
-            if (s.Magic)
-            {
-                types.Add("m");
-            }
-
-            if (s.Normal)
-            {
-                types.Add("n");
-            }
-
-            if (types.Count == 0 || types.Count == 3)
-            {
-                return;
-            }
-
-            terms.Add(types.Count > 1 ? $"y: ({string.Join("|", types)})" : $"y: {types[0]}");
-        }
-
-        private static void AddResistances(VendorSettings s, List<string> terms)
-        {
-            var res = new List<string>();
-            if (s.ResFire)
-            {
-                res.Add("fi");
-            }
-
-            if (s.ResCold)
-            {
-                res.Add("co");
-            }
-
-            if (s.ResLightning)
-            {
-                res.Add("li");
-            }
-
-            if (s.ResChaos)
-            {
-                res.Add("ch");
-            }
-
-            if (res.Count == 0)
-            {
-                return;
-            }
-
-            if (res.Count == 4)
-            {
-                terms.Add("resi");
-                return;
-            }
-
-            terms.Add(res.Count > 1
-                ? $"({string.Join("|", res)}).+res"
-                : $"{res[0]}.+res");
-        }
-
-        private static void AddMovement(VendorSettings s, List<string> terms)
-        {
-            var zeros = new List<string>();
-            var fives = new List<string>();
-
-            if (s.Move30)
-            {
-                zeros.Add("30");
-            }
-
-            if (s.Move20)
-            {
-                zeros.Add("20");
-            }
-
-            if (s.Move10)
-            {
-                zeros.Add("10");
-            }
-
-            if (s.Move25)
-            {
-                fives.Add("25");
-            }
-
-            if (s.Move15)
-            {
-                fives.Add("15");
-            }
-
-            var total = zeros.Count + fives.Count;
-            if (total == 0)
-            {
-                return;
-            }
-
-            if (total == 1)
-            {
-                var single = zeros.Count == 1 ? zeros[0] : fives[0];
-                terms.Add($"{single}% i.+mov");
-                return;
-            }
-
-            if (total == 5)
-            {
-                terms.Add("\\d+% i.+mov");
-                return;
-            }
-
-            var zeroPart = zeros.Count > 1
-                ? "[" + string.Concat(zeros.ConvertAll(z => z[0].ToString())) + "]0"
-                : string.Join("|", zeros);
-            var fivePart = fives.Count > 1
-                ? "[" + string.Concat(fives.ConvertAll(f => f[0].ToString())) + "]5"
-                : string.Join("|", fives);
-
-            var parts = new List<string>();
-            if (zeroPart.Length > 0)
-            {
-                parts.Add(zeroPart);
-            }
-
-            if (fivePart.Length > 0)
-            {
-                parts.Add(fivePart);
-            }
-
-            terms.Add($"({string.Join("|", parts)})% i.+mov");
-        }
-
-        private static void AddMods(VendorSettings s, List<string> terms)
-        {
-            var elemental = new List<string>();
-            if (s.ColdDamage)
-            {
-                elemental.Add("co");
-            }
-
-            if (s.ChaosDamage)
-            {
-                elemental.Add("ch");
-            }
-
-            if (s.FireDamage)
-            {
-                elemental.Add("f");
-            }
-
-            if (s.LightningDamage)
-            {
-                elemental.Add("l");
-            }
-
-            var elementalPart = s.ElementalDamage ? "[cfl]" : string.Join("|", elemental);
-            var elementalString = elementalPart.Contains('|') ? $"({elementalPart})" : elementalPart;
-
-            var attributes = new List<string>();
-            if (s.Strength)
-            {
-                attributes.Add("str");
-            }
-
-            if (s.Dexterity)
-            {
-                attributes.Add("d");
-            }
-
-            if (s.Intelligence)
-            {
-                attributes.Add("int");
-            }
-
-            if (s.PhysicalDamage)
-            {
-                terms.Add("ph.*da");
-            }
-
-            if (s.SpellDamage)
-            {
-                terms.Add("ell.*ge$");
-            }
-
-            if (elementalPart.Length > 0)
-            {
-                terms.Add($"\\d {elementalString}.+da");
-            }
-
-            if (s.SkillLevel)
-            {
-                terms.Add("^\\+.*ills$");
-            }
-
-            if (s.SkillLevelMinion)
-            {
-                terms.Add("^\\+.*ion skills$");
-            }
-
-            if (s.SkillLevelMelee)
-            {
-                terms.Add("^\\+.*ee skills$");
-            }
-
-            if (s.SkillLevelSpell)
-            {
-                terms.Add("^\\+.*all sp.*ls$");
-            }
-
-            if (s.SkillLevelFire)
-            {
-                terms.Add("^\\+.*re sp.*ls$");
-            }
-
-            if (s.SkillLevelCold)
-            {
-                terms.Add("^\\+.*ld sp.*ls$");
-            }
-
-            if (s.SkillLevelLightning)
-            {
-                terms.Add("^\\+.*ng sp.*ls$");
-            }
-
-            if (s.SkillLevelPhysical)
-            {
-                terms.Add("^\\+.*al sp.*ls$");
-            }
-
-            if (s.SkillLevelProjectile)
-            {
-                terms.Add("^\\+.*ile skills$");
-            }
-
-            if (BuildSpiritMin(s.SpiritMin) is { } spirit)
-            {
-                terms.Add(spirit);
-            }
-
-            if (s.Rarity)
-            {
-                terms.Add("d rari");
-            }
-
-            if (s.AttackSpeed)
-            {
-                terms.Add("ck spe");
-            }
-
-            if (s.CastSpeed)
-            {
-                terms.Add("st spe");
-            }
-
-            if (s.MaxLife)
-            {
-                terms.Add("\\d.+m life");
-            }
-
-            if (s.MaxMana)
-            {
-                terms.Add("\\d.+mana");
-            }
-
-            if (attributes.Count > 0)
-            {
-                terms.Add($"o (all a|{string.Join("|", attributes)})");
-            }
-        }
-
-        private static void AddClasses(VendorSettings s, List<string> terms)
-        {
-            var classes = new List<string>();
-            if (s.ClassAmulets)
-            {
-                classes.Add("am");
-            }
-
-            if (s.ClassRings)
-            {
-                classes.Add("ri");
-            }
-
-            if (s.ClassBelts)
-            {
-                classes.Add("be");
-            }
-
-            if (s.ClassWands)
-            {
-                classes.Add("wa");
-            }
-
-            if (s.ClassSceptres)
-            {
-                classes.Add("sc");
-            }
-
-            if (s.ClassQuivers)
-            {
-                classes.Add("qui");
-            }
-
-            if (s.ClassGloves)
-            {
-                classes.Add("gl");
-            }
-
-            if (s.ClassBoots)
-            {
-                classes.Add("boo");
-            }
-
-            if (s.ClassBodyArmours)
-            {
-                classes.Add("bod");
-            }
-
-            if (s.ClassHelmets)
-            {
-                classes.Add("he");
-            }
-
-            if (s.ClassFoci)
-            {
-                classes.Add("fo");
-            }
-
-            if (s.ClassShields)
-            {
-                classes.Add("sh");
-            }
-
-            if (s.ClassBucklers)
-            {
-                classes.Add("bu");
-            }
-
-            if (classes.Count == 0)
-            {
-                return;
-            }
-
-            terms.Add(classes.Count == 1 ? $"s: {classes[0]}" : $"s: ({string.Join("|", classes)})");
-        }
-
-        private static void AddLevelRange(int min, int max, string prefix, List<string> terms)
-        {
-            var range = BuildLevelRange(min, max, prefix);
-            if (range != null)
-            {
-                terms.Add(range);
-            }
         }
 
         private static string? BuildLevelRange(int min, int max, string prefix)

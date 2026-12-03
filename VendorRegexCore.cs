@@ -5,6 +5,7 @@
 namespace VendorRegex
 {
     using System;
+    using System.Collections.Generic;
     using System.Diagnostics;
     using System.IO;
     using System.Numerics;
@@ -25,7 +26,7 @@ namespace VendorRegex
         private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
 
-        private const string PluginVersion = "2.1.0";
+        private const string PluginVersion = "2.2.0";
 
         private DiagnosticLog? log;
 
@@ -33,6 +34,7 @@ namespace VendorRegex
         private int pasteStage;
         private string pasteText = string.Empty;
         private string lastRegex = string.Empty;
+        private List<string> dropped = new();
         private int frameCounter;
 
         private string SettingsPath => Path.Join(this.DllDirectory, "config", "settings.json");
@@ -62,8 +64,10 @@ namespace VendorRegex
 
             this.Settings.Vendor ??= new VendorSettings();
             this.log = new DiagnosticLog(this.DllDirectory) { Enabled = true };
-            this.lastRegex = RegexBuilder.Build(this.Settings.Vendor);
-            this.log.Info($"enable v{PluginVersion}: regex='{this.lastRegex}' ({this.lastRegex.Length} chars)");
+            var built = RegexBuilder.BuildDetailed(this.Settings.Vendor);
+            this.lastRegex = built.Regex;
+            this.dropped = built.Dropped;
+            this.log.Info($"enable v{PluginVersion}: regex='{this.lastRegex}' ({this.lastRegex.Length}/{RegexBuilder.MaxLength} chars, dropped={this.dropped.Count})");
         }
 
         /// <inheritdoc/>
@@ -102,7 +106,7 @@ namespace VendorRegex
             var v = this.Settings.Vendor ??= new VendorSettings();
 
             ImGui.TextDisabled("Строка поиска собирается из галочек ниже.");
-            ImGui.Text($"Результат ({this.lastRegex.Length} симв.): ");
+            ImGui.Text($"Результат ({this.lastRegex.Length}/{RegexBuilder.MaxLength} симв.): ");
             ImGui.SameLine();
             ImGui.PushStyleColor(ImGuiCol.Text, this.lastRegex.Length == 0 ? Red : Green);
             ImGui.TextWrapped(this.lastRegex.Length == 0 ? "(пусто)" : this.lastRegex);
@@ -110,7 +114,16 @@ namespace VendorRegex
             ImGui.SameLine();
             if (ImGui.SmallButton("Обновить##refresh"))
             {
-                this.lastRegex = RegexBuilder.Build(v);
+                var refreshed = RegexBuilder.BuildDetailed(v);
+                this.lastRegex = refreshed.Regex;
+                this.dropped = refreshed.Dropped;
+            }
+
+            if (this.dropped.Count > 0)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Red);
+                ImGui.TextWrapped($"не влезло в {RegexBuilder.MaxLength}: {string.Join(", ", this.dropped)}");
+                ImGui.PopStyleColor();
             }
 
             ImGui.Checkbox("Показывать кнопку в игре", ref this.Settings.ShowButton);
@@ -263,7 +276,9 @@ namespace VendorRegex
 
             if (ImGui.Button("Собрать regex"))
             {
-                this.lastRegex = RegexBuilder.Build(v);
+                var rebuilt = RegexBuilder.BuildDetailed(v);
+                this.lastRegex = rebuilt.Regex;
+                this.dropped = rebuilt.Dropped;
                 this.SaveSettings();
             }
         }
@@ -337,8 +352,10 @@ namespace VendorRegex
 
             if (ImGui.Button("  regex  "))
             {
-                var regex = RegexBuilder.Build(this.Settings.Vendor ?? new VendorSettings());
+                var built = RegexBuilder.BuildDetailed(this.Settings.Vendor ?? new VendorSettings());
+                var regex = built.Regex;
                 this.lastRegex = regex;
+                this.dropped = built.Dropped;
                 ImGui.SetClipboardText(regex);
                 this.pasteText = regex;
                 this.pasteStage = 1;
