@@ -26,7 +26,7 @@ namespace VendorRegex
         private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
 
-        private const string PluginVersion = "2.2.0";
+        private const string PluginVersion = "2.3.0";
 
         private DiagnosticLog? log;
 
@@ -169,6 +169,22 @@ namespace VendorRegex
                 ImGui.SameLine();
                 ImGui.Checkbox("Quivers", ref v.ClassQuivers);
                 ImGui.Checkbox("Wands", ref v.ClassWands);
+                ImGui.SameLine();
+                ImGui.Checkbox("Daggers", ref v.ClassDaggers);
+                ImGui.SameLine();
+                ImGui.Checkbox("1H Maces", ref v.ClassOneHandMaces);
+                ImGui.SameLine();
+                ImGui.Checkbox("2H Maces", ref v.ClassTwoHandMaces);
+                ImGui.Checkbox("Bows", ref v.ClassBows);
+                ImGui.SameLine();
+                ImGui.Checkbox("Staves", ref v.ClassStaves);
+                ImGui.SameLine();
+                ImGui.Checkbox("Quarterstaves", ref v.ClassQuarterstaves);
+                ImGui.SameLine();
+                ImGui.Checkbox("Spears", ref v.ClassSpears);
+                ImGui.Checkbox("Crossbows", ref v.ClassCrossbows);
+                ImGui.SameLine();
+                ImGui.Checkbox("Talismans", ref v.ClassTalismans);
             }
 
             if (ImGui.CollapsingHeader("Моды"))

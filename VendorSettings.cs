@@ -32,6 +32,15 @@ namespace VendorRegex
         public bool ClassBelts;
         public bool ClassQuivers;
         public bool ClassWands;
+        public bool ClassDaggers;
+        public bool ClassOneHandMaces;
+        public bool ClassTwoHandMaces;
+        public bool ClassBows;
+        public bool ClassStaves;
+        public bool ClassQuarterstaves;
+        public bool ClassSpears;
+        public bool ClassCrossbows;
+        public bool ClassTalismans;
 
         // ---- resistances ----
         public bool ResFire;

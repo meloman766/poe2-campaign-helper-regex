@@ -41,7 +41,7 @@ namespace VendorRegex
         /// <summary>Maximum length the game accepts in the search box.</summary>
         public const int MaxLength = 50;
 
-        private readonly record struct Term(string Text, int Priority, string Label);
+        private readonly record struct Term(string Text, int Priority, string Label, string? Compact = null);
 
         /// <summary>Builds the search string, trimmed to the game's limit.</summary>
         public static string Build(VendorSettings settings) => BuildDetailed(settings).Regex;
@@ -141,6 +141,18 @@ namespace VendorRegex
                 return true;
             }
 
+            // A pre-compacted form (shorter label, coarser value classes) is the next candidate.
+            if (term.Compact is { Length: > 0 } shortForm)
+            {
+                var shortAdded = shortForm.Length + separator;
+                if (used + shortAdded <= budget)
+                {
+                    text = shortForm;
+                    added = shortAdded;
+                    return true;
+                }
+            }
+
             // Anchors cost two characters and are rarely worth them when space is tight.
             var compact = term.Text.Trim('^', '$');
             var compactAdded = compact.Length + separator;
@@ -192,18 +204,28 @@ namespace VendorRegex
                 Add("ts: S", 104, "sockets");
             }
 
+            // Same order and tokens as poe2.re's itemClass().
             var classes = new List<string>();
             void Class(bool on, string token) { if (on) classes.Add(token); }
             Class(s.ClassAmulets, "am");
             Class(s.ClassRings, "ri");
             Class(s.ClassBelts, "be");
+            Class(s.ClassDaggers, "da");
             Class(s.ClassWands, "wa");
+            Class(s.ClassOneHandMaces, "on");
             Class(s.ClassSceptres, "sc");
-            Class(s.ClassQuivers, "qui");
+            Class(s.ClassBows, "bow");
+            Class(s.ClassStaves, "st");
+            Class(s.ClassTwoHandMaces, "tw");
+            Class(s.ClassQuarterstaves, "qua");
+            Class(s.ClassSpears, "spe");
+            Class(s.ClassCrossbows, "cr");
+            Class(s.ClassTalismans, "tali");
             Class(s.ClassGloves, "gl");
             Class(s.ClassBoots, "boo");
             Class(s.ClassBodyArmours, "bod");
             Class(s.ClassHelmets, "he");
+            Class(s.ClassQuivers, "qui");
             Class(s.ClassFoci, "fo");
             Class(s.ClassShields, "sh");
             Class(s.ClassBucklers, "bu");
@@ -226,7 +248,7 @@ namespace VendorRegex
 
             if (BuildSpiritMin(s.SpiritMin) is { } spirit)
             {
-                Add(spirit, 85, $"spirit >= {s.SpiritMin}");
+                terms.Add(new Term(spirit, 85, $"spirit >= {s.SpiritMin}", BuildSpiritMinCompact(s.SpiritMin)));
             }
 
             Mod(s.Rarity, "d rari", 84, "item rarity");
@@ -421,6 +443,41 @@ namespace VendorRegex
         ///     Builds a Spirit threshold. "Spirit: N" is a property present on every sceptre, so the
         ///     bare token "spiri" highlights all of them; a value range keeps only real spirit rolls.
         /// </summary>
+        /// <summary>
+        ///     Shorter form of the Spirit threshold for tight budgets: drops "spi" from the label and
+        ///     matches only the leading digits, which is enough to tell 100-129 from 130+.
+        /// </summary>
+        private static string? BuildSpiritMinCompact(int min)
+        {
+            if (min <= 0)
+            {
+                return null;
+            }
+
+            if (min < 100)
+            {
+                return "rit: \\d{3}";
+            }
+
+            var hundreds = min / 100;
+            var tens = (min % 100) / 10;
+
+            if (hundreds >= 9)
+            {
+                return "rit: 9";
+            }
+
+            if (tens == 0)
+            {
+                return hundreds == 1 ? "rit: [1-9]" : $"rit: [{hundreds}-9]";
+            }
+
+            var fromNext = hundreds + 1;
+            return fromNext <= 9
+                ? $"rit: ({hundreds}[{tens}-9]|[{fromNext}-9])"
+                : $"rit: ({hundreds}[{tens}-9])";
+        }
+
         private static string? BuildSpiritMin(int min)
         {
             if (min <= 0)

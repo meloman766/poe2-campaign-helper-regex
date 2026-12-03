@@ -93,6 +93,18 @@ namespace RegexChecks
             Check(reported.Regex.Contains("s: (am|sc|boo|he)", StringComparison.Ordinal), "class filter must survive trimming");
             Check(reported.Dropped.Contains("spirit >= 130"), "spirit term should be the one dropped");
 
+            // His exact setup: amulets + rings + minion skills + spirit 130. The full spirit term
+            // is 30 chars and does not fit, the compact one (19) does.
+            var tight = RegexBuilder.BuildDetailed(new VendorSettings
+            {
+                ClassSceptres = false, ClassHelmets = false, ClassBoots = false,
+                ClassAmulets = true, ClassRings = true,
+                SkillLevelMinion = true, SpiritMin = 130,
+            });
+            Console.WriteLine($"  am+ri+minion+spirit130         -> {tight.Regex} ({tight.Length}/{RegexBuilder.MaxLength})");
+            Check(tight.Length <= RegexBuilder.MaxLength, "tight build overflows");
+            Check(tight.Dropped.Count == 0, $"spirit should fit in compact form, dropped: {string.Join(", ", tight.Dropped)}");
+            Check(tight.Regex.Contains("rit: (1[3-9]|[2-9])", StringComparison.Ordinal), "compact spirit form missing");
             // Everything that survives must still compile as a regex.
             foreach (var sample in new[] { heavy.Regex, reported.Regex, clvl.Regex })
             {
