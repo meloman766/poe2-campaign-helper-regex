@@ -28,6 +28,9 @@ namespace CampaignRoute
         /// <summary>Gets or sets a value indicating whether the button was placed once already.</summary>
         public bool PositionsInitialized = false;
 
+        /// <summary>Gets or sets the placement schema version, so new defaults can reposition old installs.</summary>
+        public int PlacementVersion = 0;
+
         /// <summary>Gets or sets the vendor regex configuration.</summary>
         public VendorSettings? Vendor = new();
     }

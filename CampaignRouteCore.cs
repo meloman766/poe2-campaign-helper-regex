@@ -25,7 +25,7 @@ namespace CampaignRoute
         private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
 
-        private const string PluginVersion = "2.0.0";
+        private const string PluginVersion = "2.0.1";
 
         private DiagnosticLog? log;
 
@@ -33,6 +33,7 @@ namespace CampaignRoute
         private int pasteStage;
         private string pasteText = string.Empty;
         private string lastRegex = string.Empty;
+        private int frameCounter;
 
         private string SettingsPath => Path.Join(this.DllDirectory, "config", "settings.json");
 
@@ -293,7 +294,22 @@ namespace CampaignRoute
             ImGui.SetWindowFontScale(scale);
             this.Settings.ButtonPosition = ImGui.GetWindowPos();
 
-            if (ImGui.Button("regex"))
+            this.frameCounter++;
+            if (this.frameCounter % 300 == 1)
+            {
+                var pos = ImGui.GetWindowPos();
+                var size = ImGui.GetWindowSize();
+                var display = ImGui.GetIO().DisplaySize;
+                this.log?.Info($"button draw: pos=({pos.X:F0},{pos.Y:F0}) size=({size.X:F0}x{size.Y:F0}) " +
+                               $"display=({display.X:F0}x{display.Y:F0}) show={this.Settings.ShowButton}");
+            }
+
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.16f, 0.20f, 0.30f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.24f, 0.30f, 0.44f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.30f, 0.38f, 0.55f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.95f, 0.92f, 0.75f, 1f));
+
+            if (ImGui.Button("  regex  "))
             {
                 var regex = RegexBuilder.Build(this.Settings.Vendor ?? new VendorSettings());
                 this.lastRegex = regex;
@@ -303,6 +319,8 @@ namespace CampaignRoute
                 this.pasteAt = Now() + 0.10d;
                 this.log?.Info($"button: regex='{regex}' ({regex.Length} chars)");
             }
+
+            ImGui.PopStyleColor(4);
 
             if (ImGui.IsItemHovered())
             {
@@ -361,19 +379,22 @@ namespace CampaignRoute
 
         private void PlaceButtonOnce()
         {
-            if (this.Settings.PositionsInitialized)
-            {
-                return;
-            }
-
             var display = ImGui.GetIO().DisplaySize;
             if (display.X < 200f || display.Y < 200f)
             {
                 return;
             }
 
-            this.Settings.ButtonPosition = new Vector2(display.X * 0.42f, display.Y * 0.86f);
+            // Placement schema 1: left edge, vertically centred, away from the game's bottom UI.
+            if (this.Settings.PlacementVersion >= 1)
+            {
+                return;
+            }
+
+            this.Settings.ButtonPosition = new Vector2(display.X * 0.015f, display.Y * 0.45f);
+            this.Settings.PlacementVersion = 1;
             this.Settings.PositionsInitialized = true;
+            this.log?.Info($"button placed at ({this.Settings.ButtonPosition.X:F0},{this.Settings.ButtonPosition.Y:F0}) display=({display.X:F0}x{display.Y:F0})");
         }
 
         private static double Now() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
