@@ -63,7 +63,8 @@ namespace VendorRegex
         public bool SkillLevelLightning;
         public bool SkillLevelPhysical;
         public bool SkillLevelProjectile;
-        public bool Spirit = true;
+        /// <summary>Minimum Spirit property value to match (0 = off).</summary>
+        public int SpiritMin = 0;
         public bool Rarity;
         public bool AttackSpeed;
         public bool CastSpeed;

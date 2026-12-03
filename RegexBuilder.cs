@@ -45,6 +45,46 @@ namespace VendorRegex
             return string.IsNullOrEmpty(custom) ? body : (body + " " + custom).Trim();
         }
 
+        /// <summary>
+        ///     Builds a Spirit threshold. "Spirit: N" is a property present on every sceptre, so the
+        ///     bare token "spiri" highlights all of them; a value range keeps only real spirit rolls.
+        /// </summary>
+        private static string? BuildSpiritMin(int min)
+        {
+            if (min <= 0)
+            {
+                return null;
+            }
+
+            if (min < 100)
+            {
+                return "spirit: \\d{3}";
+            }
+
+            var hundreds = min / 100;
+            var tens = (min % 100) / 10;
+
+            if (hundreds >= 9)
+            {
+                return "spirit: 9\\d\\d";
+            }
+
+            if (tens == 0)
+            {
+                return hundreds == 1
+                    ? "spirit: ([1-9]\\d\\d)"
+                    : $"spirit: ([{hundreds}-9]\\d\\d)";
+            }
+
+            var firstHundred = hundreds == 1 ? "1" : hundreds.ToString(CultureInfo.InvariantCulture);
+            var lower = tens;
+            var firstPart = tens >= 9 ? $"{firstHundred}9\\d" : $"{firstHundred}[{lower}-9]\\d";
+            var fromNext = hundreds + 1;
+            return fromNext <= 9
+                ? $"spirit: ({firstPart}|[{fromNext}-9]\\d\\d)"
+                : $"spirit: ({firstPart})";
+        }
+
         private static void AddItemProperties(VendorSettings s, List<string> terms)
         {
             if (s.Quality)
@@ -295,9 +335,9 @@ namespace VendorRegex
                 terms.Add("^\\+.*ile skills$");
             }
 
-            if (s.Spirit)
+            if (BuildSpiritMin(s.SpiritMin) is { } spirit)
             {
-                terms.Add("spiri");
+                terms.Add(spirit);
             }
 
             if (s.Rarity)

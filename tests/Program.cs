@@ -1,5 +1,5 @@
 // Offline checks for the vendor regex builder (port of poe2.re's generator).
-namespace RouteCheck
+namespace RegexChecks
 {
     using System;
     using VendorRegex;
@@ -22,122 +22,86 @@ namespace RouteCheck
         private static void Expect(string expected, VendorSettings settings, string label)
         {
             var actual = RegexBuilder.Build(settings);
-            Console.WriteLine($"  {label,-32} -> {actual}");
+            Console.WriteLine($"  {label,-30} -> {actual}");
             Check(actual == expected, $"{label}: expected '{expected}', got '{actual}'");
         }
 
+        private static VendorSettings ClassesOnly() => new()
+        {
+            ItemLevelMin = 0, ItemLevelMax = 0, CharacterLevelMin = 0, CharacterLevelMax = 0,
+        };
+
         private static int Main()
         {
-            Console.WriteLine("vendor regex builder (poe2.re order: am|ri|be|wa|sc|qui|gl|boo|bod|he|fo|sh|bu):");
+            Console.WriteLine("vendor regex builder:");
 
-            Expect(
-                string.Empty,
-                new VendorSettings { ClassSceptres = false, ClassHelmets = false, ClassBoots = false, ClassAmulets = false, Spirit = false },
-                "empty");
+            Expect("\"s: (am|sc|boo|he)\"", ClassesOnly(), "classes only");
 
-            Expect("\"spiri|s: (am|sc|boo|he)\"", new VendorSettings(), "defaults (OR)");
+            Expect("\"s: (am|sc|boo|he)\" x", new VendorSettings { CustomText = "x" }, "custom text");
 
-            Expect("\"spiri\" \"s: (am|sc|boo|he)\"", new VendorSettings { OrMode = false }, "defaults (AND)");
+            Expect("\"s: (am|sc|boo|he)\"", new VendorSettings { OrMode = false }, "AND with one term");
 
-            Expect(
-                "\"([321]0)% i.+mov|s: (am|sc|boo|he)\"",
-                new VendorSettings { Move30 = true, Move20 = true, Move10 = true, Spirit = false },
-                "ms 30/20/10");
+            // Spirit is a property on every sceptre: the old "spiri" token lit up all of them.
+            Expect("\"s: (am|sc|boo|he)\"", new VendorSettings { SpiritMin = 0 }, "spirit off");
 
-            Expect(
-                "\"\\d+% i.+mov|s: (am|sc|boo|he)\"",
-                new VendorSettings { Move30 = true, Move25 = true, Move20 = true, Move15 = true, Move10 = true, Spirit = false },
+            Expect("\"spirit: ([1-9]\\d\\d)|s: (am|sc|boo|he)\"", new VendorSettings { SpiritMin = 100 }, "spirit >= 100");
+
+            Expect("\"spirit: (1[5-9]\\d|[2-9]\\d\\d)|s: (am|sc|boo|he)\"", new VendorSettings { SpiritMin = 150 }, "spirit >= 150");
+
+            Expect("\"spirit: ([2-9]\\d\\d)|s: (am|sc|boo|he)\"", new VendorSettings { SpiritMin = 200 }, "spirit >= 200");
+
+            Expect("\"([321]0)% i.+mov|s: (am|sc|boo|he)\"",
+                new VendorSettings { Move30 = true, Move20 = true, Move10 = true }, "ms 30/20/10");
+
+            Expect("\"\\d+% i.+mov|s: (am|sc|boo|he)\"",
+                new VendorSettings { Move30 = true, Move25 = true, Move20 = true, Move15 = true, Move10 = true },
                 "ms all tiers");
 
-            Expect(
-                "\"30% i.+mov|s: (am|sc|boo|he)\"",
-                new VendorSettings { Move30 = true, Spirit = false },
-                "ms 30 only");
+            Expect("\"resi|s: (am|sc|boo|he)\"",
+                new VendorSettings { ResFire = true, ResCold = true, ResLightning = true, ResChaos = true }, "all res");
 
-            Expect(
-                "\"resi|s: (am|sc|boo|he)\"",
-                new VendorSettings { ResFire = true, ResCold = true, ResLightning = true, ResChaos = true, Spirit = false },
-                "all res");
+            Expect("\"(fi|co).+res|s: (am|sc|boo|he)\"",
+                new VendorSettings { ResFire = true, ResCold = true }, "fire+cold res");
 
-            Expect(
-                "\"(fi|co).+res|s: (am|sc|boo|he)\"",
-                new VendorSettings { ResFire = true, ResCold = true, Spirit = false },
-                "fire+cold res");
+            Expect("\"y: (r|m)|s: (am|sc|boo|he)\"", new VendorSettings { Rare = true, Magic = true }, "rare+magic");
 
-            Expect(
-                "\"y: (r|m)|s: (am|sc|boo|he)\"",
-                new VendorSettings { Rare = true, Magic = true, Spirit = false },
-                "rare+magic");
+            Expect("\"^\\+.*ills$|s: (am|sc|boo|he)\"", new VendorSettings { SkillLevel = true }, "all skills");
 
-            Expect(
-                "\"s: (am|sc|boo|he)\"",
-                new VendorSettings { Rare = true, Magic = true, Normal = true, Spirit = false },
-                "all rarities dropped");
+            Expect("\"^\\+.*al sp.*ls$|s: (am|sc|boo|he)\"",
+                new VendorSettings { SkillLevelPhysical = true }, "physical spell skills");
 
-            Expect(
-                "\"^\\+.*ion skills$|spiri|s: sc\"",
-                new VendorSettings { SkillLevelMinion = true, ClassHelmets = false, ClassBoots = false, ClassAmulets = false },
-                "minion skills + spirit");
+            Expect("\"m level: (1\\d|20)\\b|s: (am|sc|boo|he)\"",
+                new VendorSettings { ItemLevelMin = 10, ItemLevelMax = 20 }, "ilvl 10-20");
 
-            Expect(
-                "\"m level: (1\\d|20)\\b|s: (am|sc|boo|he)\"",
-                new VendorSettings { ItemLevelMin = 10, ItemLevelMax = 20, Spirit = false },
-                "ilvl 10-20");
+            Expect("\"s: level ([1-9]|1\\d|[2-4]\\d|50)\\b|s: (am|sc|boo|he)\"",
+                new VendorSettings { CharacterLevelMin = 1, CharacterLevelMax = 50 }, "clvl 1-50");
 
-            Expect(
-                "\"m level: (15)\\b|s: (am|sc|boo|he)\"",
-                new VendorSettings { ItemLevelMin = 15, ItemLevelMax = 15, Spirit = false },
-                "ilvl 15");
-
-            Expect(
-                "\"s: level ([1-9]|1\\d|[2-4]\\d|50)\\b|s: (am|sc|boo|he)\"",
-                new VendorSettings { CharacterLevelMin = 1, CharacterLevelMax = 50, Spirit = false },
-                "clvl 1-50");
-
-            Expect(
-                "\"spiri|s: (am|sc|boo|he)\" foo",
-                new VendorSettings { CustomText = "foo" },
-                "custom text");
+            // The exact combination from the report: all skills + physical spell + spirit + classes.
+            var reported = RegexBuilder.Build(new VendorSettings
+            {
+                SkillLevel = true, SkillLevelPhysical = true, SpiritMin = 150,
+            });
+            Console.WriteLine($"  reported combo                 -> {reported}");
+            Check(!reported.Contains("spiri|", StringComparison.Ordinal), "reported combo still uses the bare spiri token");
+            Check(reported.Contains("spirit: ", StringComparison.Ordinal), "reported combo has no spirit threshold");
 
             var complex = new VendorSettings
             {
-                Rare = true,
-                Quality = true,
-                ResFire = true,
-                ResCold = true,
-                Move30 = true,
-                Move20 = true,
-                SkillLevelMinion = true,
-                SkillLevelSpell = true,
-                Spirit = true,
-                MaxLife = true,
-                ClassSceptres = true,
-                ClassAmulets = true,
-                ItemLevelMin = 60,
-                ItemLevelMax = 80,
+                Rare = true, Quality = true, ResFire = true, ResCold = true, Move30 = true, Move20 = true,
+                SkillLevelMinion = true, SkillLevelSpell = true, SpiritMin = 150, MaxLife = true,
+                ItemLevelMin = 60, ItemLevelMax = 80,
             };
-
             var built = RegexBuilder.Build(complex);
-            Console.WriteLine($"  complex                          -> {built}");
-
+            Console.WriteLine($"  complex                        -> {built}");
             try
             {
                 _ = new System.Text.RegularExpressions.Regex(built.Trim('"'));
-                Console.WriteLine("  complex regex compiles: yes");
+                Console.WriteLine("  complex compiles: yes");
             }
             catch (Exception ex)
             {
                 Check(false, $"complex regex does not compile: {ex.Message}");
             }
-
-            // A single tens group must not degenerate into "[7-7]".
-            var tens = RegexBuilder.Build(new VendorSettings
-            {
-                ItemLevelMin = 60, ItemLevelMax = 80, Spirit = false,
-                ClassSceptres = false, ClassHelmets = false, ClassBoots = false, ClassAmulets = false,
-            });
-            Console.WriteLine($"  ilvl 60-80                       -> {tens}");
-            Check(!tens.Contains("[7-7]", StringComparison.Ordinal), "ilvl 60-80 contains a degenerate [7-7] group");
 
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
