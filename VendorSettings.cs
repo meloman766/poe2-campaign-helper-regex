@@ -72,7 +72,10 @@ namespace VendorRegex
         public bool SkillLevelLightning;
         public bool SkillLevelPhysical;
         public bool SkillLevelProjectile;
-        /// <summary>Minimum Spirit property value to match (0 = off).</summary>
+        /// <summary>Match the bare "spiri" token (poe2.re behaviour): any Spirit, 5 chars.</summary>
+        public bool SpiritAny;
+
+        /// <summary>Minimum Spirit property value to match (0 = off). Takes precedence over SpiritAny.</summary>
         public int SpiritMin = 0;
         public bool Rarity;
         public bool AttackSpeed;

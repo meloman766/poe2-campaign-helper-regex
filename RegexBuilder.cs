@@ -250,6 +250,11 @@ namespace VendorRegex
             {
                 terms.Add(new Term(spirit, 85, $"spirit >= {s.SpiritMin}", BuildSpiritMinCompact(s.SpiritMin)));
             }
+            else if (s.SpiritAny)
+            {
+                // Same token poe2.re uses: "spiri" matches the "Spirit: 100" property line.
+                Add("spiri", 85, "spirit (любой)");
+            }
 
             Mod(s.Rarity, "d rari", 84, "item rarity");
             Mod(s.MaxLife, "\\d.+m life", 80, "max life");

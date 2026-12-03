@@ -93,6 +93,25 @@ namespace RegexChecks
             Check(reported.Regex.Contains("s: (am|sc|boo|he)", StringComparison.Ordinal), "class filter must survive trimming");
             Check(reported.Dropped.Contains("spirit >= 130"), "spirit term should be the one dropped");
 
+            // poe2.re parity: the bare "spiri" token, 5 chars, no threshold.
+            var bare = RegexBuilder.BuildDetailed(new VendorSettings
+            {
+                ClassSceptres = false, ClassHelmets = false, ClassBoots = false,
+                ClassAmulets = true, ClassRings = true, SkillLevelMinion = true, SpiritAny = true,
+            });
+            Console.WriteLine($"  am+ri+minion+spiri             -> {bare.Regex} ({bare.Length}/{RegexBuilder.MaxLength})");
+            Check(bare.Regex.Contains("|spiri\"", StringComparison.Ordinal), "bare spiri token missing");
+            Check(bare.Length <= RegexBuilder.MaxLength, "bare spiri build overflows");
+
+            // The threshold wins over the bare token when set.
+            var precedence = RegexBuilder.BuildDetailed(new VendorSettings
+            {
+                ClassSceptres = false, ClassHelmets = false, ClassBoots = false, ClassAmulets = false,
+                ClassRings = false, SpiritAny = true, SpiritMin = 200,
+            });
+            Console.WriteLine($"  spiri vs threshold             -> {precedence.Regex}");
+            var precedenceTerms = precedence.Regex.Trim('\"').Split('|');
+            Check(Array.IndexOf(precedenceTerms, "spiri") < 0, "threshold must override the bare spiri token");
             // His exact setup: amulets + rings + minion skills + spirit 130. The full spirit term
             // is 30 chars and does not fit, the compact one (19) does.
             var tight = RegexBuilder.BuildDetailed(new VendorSettings
