@@ -2,7 +2,7 @@
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
-namespace CampaignRoute
+namespace VendorRegex
 {
     /// <summary>
     ///     All knobs of the vendor regex, mirroring poe2.re's vendor page.

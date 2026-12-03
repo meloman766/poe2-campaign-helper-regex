@@ -1,4 +1,4 @@
-# CampaignRoute — одна кнопка для вендорского regex (PoE2 / GameHelper)
+# VendorRegex — одна кнопка для вендорского regex (PoE2 / GameHelper)
 
 В игре — маленькая кнопка `regex`. Клик: плагин собирает строку поиска по твоим настройкам, посылает **Ctrl+F** (игровой хоткей фокуса поиска) и печатает строку в поле. Всё остальное — в настройках плагина.
 
@@ -32,18 +32,18 @@
 ## Сборка и установка
 
 ```
-dotnet build Plugins\CampaignRoute\CampaignRoute.csproj -c Release
-dotnet run --project Plugins\CampaignRoute\tests\RegexChecks.csproj -c Release   # проверки генератора
+dotnet build Plugins\VendorRegex\VendorRegex.csproj -c Release
+dotnet run --project Plugins\VendorRegex\tests\RegexChecks.csproj -c Release   # проверки генератора
 ```
 
-DLL попадает в `GameHelper\bin\Release\net10.0-windows\win-x64\Plugins\CampaignRoute\`.
+DLL попадает в `GameHelper\bin\Release\net10.0-windows\win-x64\Plugins\VendorRegex\`.
 Для внешнего GameHelper: `install.ps1 -Target "<папка>"`.
 
 ## Файлы
 
 ```
 config/settings.json         настройки (галочки, ползунки, позиция кнопки)
-config/logs/campaignroute.log  диагностика: что собралось, ctrl+f, печать
+config/logs/vendorregex.log  диагностика: что собралось, ctrl+f, печать
 ```
 
 ## Ограничения

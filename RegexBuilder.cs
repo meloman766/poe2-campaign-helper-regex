@@ -2,7 +2,7 @@
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
-namespace CampaignRoute
+namespace VendorRegex
 {
     using System;
     using System.Collections.Generic;

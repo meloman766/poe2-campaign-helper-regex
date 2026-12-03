@@ -2,7 +2,7 @@
 namespace RouteCheck
 {
     using System;
-    using CampaignRoute;
+    using VendorRegex;
 
     internal static class Program
     {

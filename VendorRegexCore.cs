@@ -1,8 +1,8 @@
-// <copyright file="CampaignRouteCore.cs" company="None">
+// <copyright file="VendorRegexCore.cs" company="None">
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
-namespace CampaignRoute
+namespace VendorRegex
 {
     using System;
     using System.Diagnostics;
@@ -19,13 +19,13 @@ namespace CampaignRoute
     ///     into the game's search field (Ctrl+F focuses it). Everything else — classes, mods, movement
     ///     speed tiers, resistances, level ranges, AND/OR — lives in the plugin settings.
     /// </summary>
-    public sealed class CampaignRouteCore : PCore<CampaignRouteSettings>
+    public sealed class VendorRegexCore : PCore<VendorRegexSettings>
     {
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
 
-        private const string PluginVersion = "2.0.1";
+        private const string PluginVersion = "2.0.2";
 
         private DiagnosticLog? log;
 
@@ -47,7 +47,7 @@ namespace CampaignRoute
             {
                 if (File.Exists(this.SettingsPath))
                 {
-                    var loaded = JsonConvert.DeserializeObject<CampaignRouteSettings>(File.ReadAllText(this.SettingsPath));
+                    var loaded = JsonConvert.DeserializeObject<VendorRegexSettings>(File.ReadAllText(this.SettingsPath));
                     if (loaded != null)
                     {
                         this.Settings = loaded;
@@ -56,8 +56,8 @@ namespace CampaignRoute
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[CampaignRoute] settings load failed: {ex.Message}");
-                this.Settings = new CampaignRouteSettings();
+                Console.WriteLine($"[VendorRegex] settings load failed: {ex.Message}");
+                this.Settings = new VendorRegexSettings();
             }
 
             this.Settings.Vendor ??= new VendorSettings();
@@ -79,7 +79,7 @@ namespace CampaignRoute
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[CampaignRoute] settings save failed: {ex.Message}");
+                Console.WriteLine($"[VendorRegex] settings save failed: {ex.Message}");
             }
         }
 
@@ -283,7 +283,7 @@ namespace CampaignRoute
             var flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize |
                         ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing;
 
-            if (!ImGui.Begin("###campaignroute_button", flags))
+            if (!ImGui.Begin("###vendorregex_button", flags))
             {
                 ImGui.End();
                 ImGui.PopStyleVar();
@@ -385,14 +385,14 @@ namespace CampaignRoute
                 return;
             }
 
-            // Placement schema 1: left edge, vertically centred, away from the game's bottom UI.
-            if (this.Settings.PlacementVersion >= 1)
+            // Placement schema 2: left edge, vertically centred, away from the game's bottom UI.
+            if (this.Settings.PlacementVersion >= 2)
             {
                 return;
             }
 
             this.Settings.ButtonPosition = new Vector2(display.X * 0.015f, display.Y * 0.45f);
-            this.Settings.PlacementVersion = 1;
+            this.Settings.PlacementVersion = 2;
             this.Settings.PositionsInitialized = true;
             this.log?.Info($"button placed at ({this.Settings.ButtonPosition.X:F0},{this.Settings.ButtonPosition.Y:F0}) display=({display.X:F0}x{display.Y:F0})");
         }

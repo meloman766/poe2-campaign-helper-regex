@@ -1,6 +1,6 @@
-# Installs the built CampaignRoute plugin into a GameHelper folder.
-# Build first:  dotnet build Plugins\CampaignRoute\CampaignRoute.csproj -c Release
-# Then:         powershell -ExecutionPolicy Bypass -File Plugins\CampaignRoute\install.ps1 -Target "D:\GameHelper"
+# Installs the built VendorRegex plugin into a GameHelper folder.
+# Build first:  dotnet build Plugins\VendorRegex\VendorRegex.csproj -c Release
+# Then:         powershell -ExecutionPolicy Bypass -File Plugins\VendorRegex\install.ps1 -Target "D:\GameHelper"
 
 param(
     [Parameter(Mandatory = $true)]
@@ -9,7 +9,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$pluginName = "CampaignRoute"
+$pluginName = "VendorRegex"
 $root = $PSScriptRoot
 $built = Join-Path $root "bin\Release\net10.0-windows\win-x64\$pluginName.dll"
 
