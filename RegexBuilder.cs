@@ -38,10 +38,19 @@ namespace VendorRegex
     /// </summary>
     public static class RegexBuilder
     {
-        /// <summary>Maximum length the game accepts in the search box.</summary>
-        public const int MaxLength = 50;
+        /// <summary>Default maximum length. PoE2 0.5.0 raised the box from 50 to 250.</summary>
+        public const int DefaultMaxLength = 250;
+
+        /// <summary>Lowest limit worth generating for (pre-0.5.0 clients).</summary>
+        public const int LegacyMaxLength = 50;
 
         private readonly record struct Term(string Text, int Priority, string Label, string? Compact = null);
+
+        /// <summary>Effective character limit for these settings.</summary>
+        public static int LimitFor(VendorSettings settings) => Math.Clamp(
+            settings.MaxLength <= 0 ? DefaultMaxLength : settings.MaxLength,
+            LegacyMaxLength,
+            DefaultMaxLength);
 
         /// <summary>Builds the search string, trimmed to the game's limit.</summary>
         public static string Build(VendorSettings settings) => BuildDetailed(settings).Regex;
@@ -49,6 +58,8 @@ namespace VendorRegex
         /// <summary>Builds the search string and reports which terms were dropped for length.</summary>
         public static RegexBuildResult BuildDetailed(VendorSettings settings)
         {
+            var maxLength = LimitFor(settings);
+
             var terms = CollectTerms(settings);
             var result = new RegexBuildResult();
 
@@ -62,7 +73,7 @@ namespace VendorRegex
             if (settings.OrMode)
             {
                 // One quoted group: "a|b|c" -> 2 quotes + separators.
-                var budget = MaxLength - 2;
+                var budget = maxLength - 2;
                 var chosen = new List<string>();
                 var used = 0;
 
@@ -90,7 +101,7 @@ namespace VendorRegex
                 foreach (var term in ordered)
                 {
                     var cost = term.Text.Length + 3; // two quotes + separator
-                    if (used + cost <= MaxLength)
+                    if (used + cost <= maxLength)
                     {
                         chosen.Add(term.Text);
                         used += cost;
@@ -99,7 +110,7 @@ namespace VendorRegex
                     {
                         var compact = term.Text.Trim('^', '$');
                         var compactCost = compact.Length + 3;
-                        if (used + compactCost <= MaxLength)
+                        if (used + compactCost <= maxLength)
                         {
                             chosen.Add(compact);
                             used += compactCost;
@@ -117,7 +128,7 @@ namespace VendorRegex
             var custom = settings.CustomText?.Trim() ?? string.Empty;
             if (custom.Length > 0)
             {
-                if (result.Regex.Length + 1 + custom.Length <= MaxLength)
+                if (result.Regex.Length + 1 + custom.Length <= maxLength)
                 {
                     result.Regex = (result.Regex + " " + custom).Trim();
                 }

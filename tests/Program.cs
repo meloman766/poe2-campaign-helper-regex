@@ -21,6 +21,7 @@ namespace RegexChecks
 
         private static void Expect(string expected, VendorSettings settings, string label)
         {
+            settings.MaxLength = 50; // legacy budget: the trimming logic is what these cases cover
             var actual = RegexBuilder.Build(settings);
             Console.WriteLine($"  {label,-30} -> {actual}");
             Check(actual == expected, $"{label}: expected '{expected}', got '{actual}'");
@@ -28,7 +29,7 @@ namespace RegexChecks
 
         private static int Main()
         {
-            Console.WriteLine($"vendor regex builder (limit {RegexBuilder.MaxLength} chars):");
+            Console.WriteLine($"vendor regex builder (limit {50} chars):");
 
             Expect("\"s: (am|sc|boo|he)\"", new VendorSettings(), "classes only");
             Expect("\"s: (am|sc|boo|he)\" x", new VendorSettings { CustomText = "x" }, "custom text");
@@ -60,9 +61,9 @@ namespace RegexChecks
                 new VendorSettings { ItemLevelMin = 10, ItemLevelMax = 20 }, "ilvl 10-20");
 
             // A long term is dropped rather than pushing the string over the game's limit.
-            var clvl = RegexBuilder.BuildDetailed(new VendorSettings { CharacterLevelMin = 1, CharacterLevelMax = 50 });
+            var clvl = RegexBuilder.BuildDetailed(new VendorSettings { CharacterLevelMin = 1, CharacterLevelMax = 50, MaxLength = 50 });
             Console.WriteLine($"  clvl 1-50                      -> {clvl.Regex} (dropped: {string.Join(", ", clvl.Dropped)})");
-            Check(clvl.Length <= RegexBuilder.MaxLength, "clvl build overflows");
+            Check(clvl.Length <= 50, "clvl build overflows");
             Check(clvl.Dropped.Count == 1, "clvl term should be reported as dropped");
 
             // Hard cap with everything on.
@@ -74,22 +75,22 @@ namespace RegexChecks
                 SpiritMin = 130, MaxLife = true, MaxMana = true, AttackSpeed = true, CastSpeed = true,
                 ResFire = true, ResCold = true, Move30 = true, Move20 = true,
                 PhysicalDamage = true, SpellDamage = true, Strength = true, Dexterity = true, Intelligence = true,
-                ItemLevelMin = 40, ItemLevelMax = 80,
+                ItemLevelMin = 40, ItemLevelMax = 80, MaxLength = 50,
             });
-            Console.WriteLine($"  heavy                          -> {heavy.Regex} ({heavy.Length}/{RegexBuilder.MaxLength})");
+            Console.WriteLine($"  heavy                          -> {heavy.Regex} ({heavy.Length}/{50})");
             Console.WriteLine($"  dropped                        -> {string.Join(", ", heavy.Dropped)}");
-            Check(heavy.Length <= RegexBuilder.MaxLength, $"heavy build overflows: {heavy.Length} > {RegexBuilder.MaxLength}");
+            Check(heavy.Length <= 50, $"heavy build overflows: {heavy.Length} > {50}");
             Check(heavy.Dropped.Count > 0, "heavy build should report dropped terms");
 
             // The reported bug: 75 characters, game truncates mid-group, nothing highlights.
             var reported = RegexBuilder.BuildDetailed(new VendorSettings
             {
                 ClassSceptres = true, ClassHelmets = true, ClassBoots = true, ClassAmulets = true,
-                SkillLevel = true, SkillLevelPhysical = true, SpiritMin = 130,
+                SkillLevel = true, SkillLevelPhysical = true, SpiritMin = 130, MaxLength = 50,
             });
-            Console.WriteLine($"  reported 75-char case          -> {reported.Regex} ({reported.Length}/{RegexBuilder.MaxLength})");
+            Console.WriteLine($"  reported 75-char case          -> {reported.Regex} ({reported.Length}/{50})");
             Console.WriteLine($"  dropped                        -> {string.Join(", ", reported.Dropped)}");
-            Check(reported.Length <= RegexBuilder.MaxLength, "reported case overflows the search box");
+            Check(reported.Length <= 50, "reported case overflows the search box");
             Check(reported.Regex.Contains("s: (am|sc|boo|he)", StringComparison.Ordinal), "class filter must survive trimming");
             Check(reported.Dropped.Contains("spirit >= 130"), "spirit term should be the one dropped");
 
@@ -99,9 +100,9 @@ namespace RegexChecks
                 ClassSceptres = false, ClassHelmets = false, ClassBoots = false,
                 ClassAmulets = true, ClassRings = true, SkillLevelMinion = true, SpiritAny = true,
             });
-            Console.WriteLine($"  am+ri+minion+spiri             -> {bare.Regex} ({bare.Length}/{RegexBuilder.MaxLength})");
+            Console.WriteLine($"  am+ri+minion+spiri             -> {bare.Regex} ({bare.Length}/{50})");
             Check(bare.Regex.Contains("|spiri\"", StringComparison.Ordinal), "bare spiri token missing");
-            Check(bare.Length <= RegexBuilder.MaxLength, "bare spiri build overflows");
+            Check(bare.Length <= 50, "bare spiri build overflows");
 
             // The threshold wins over the bare token when set.
             var precedence = RegexBuilder.BuildDetailed(new VendorSettings
@@ -118,12 +119,22 @@ namespace RegexChecks
             {
                 ClassSceptres = false, ClassHelmets = false, ClassBoots = false,
                 ClassAmulets = true, ClassRings = true,
-                SkillLevelMinion = true, SpiritMin = 130,
+                SkillLevelMinion = true, SpiritMin = 130, MaxLength = 50,
             });
-            Console.WriteLine($"  am+ri+minion+spirit130         -> {tight.Regex} ({tight.Length}/{RegexBuilder.MaxLength})");
-            Check(tight.Length <= RegexBuilder.MaxLength, "tight build overflows");
+            Console.WriteLine($"  am+ri+minion+spirit130         -> {tight.Regex} ({tight.Length}/{50})");
+            Check(tight.Length <= 50, "tight build overflows");
             Check(tight.Dropped.Count == 0, $"spirit should fit in compact form, dropped: {string.Join(", ", tight.Dropped)}");
             Check(tight.Regex.Contains("rit: (1[3-9]|[2-9])", StringComparison.Ordinal), "compact spirit form missing");
+            // Default limit is 250 (PoE2 0.5.0+), so the same selection must survive untouched.
+            var roomy = RegexBuilder.BuildDetailed(new VendorSettings
+            {
+                ClassSceptres = true, ClassHelmets = true, ClassBoots = true, ClassAmulets = true,
+                SkillLevel = true, SkillLevelPhysical = true, SpiritMin = 130,
+            });
+            Console.WriteLine($"  default limit (250)            -> {roomy.Regex} ({roomy.Length}/{RegexBuilder.LimitFor(new VendorSettings())})");
+            Check(roomy.Length <= 250, "default-limit build overflows 250");
+            Check(roomy.Dropped.Count == 0, $"default limit should drop nothing, dropped: {string.Join(", ", roomy.Dropped)}");
+            Check(roomy.Regex.Contains("spirit: ", StringComparison.Ordinal), "default limit should keep the full spirit term");
             // Everything that survives must still compile as a regex.
             foreach (var sample in new[] { heavy.Regex, reported.Regex, clvl.Regex })
             {

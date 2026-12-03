@@ -26,7 +26,7 @@ namespace VendorRegex
         private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
 
-        private const string PluginVersion = "2.3.1";
+        private const string PluginVersion = "2.4.0";
 
         private DiagnosticLog? log;
 
@@ -67,7 +67,7 @@ namespace VendorRegex
             var built = RegexBuilder.BuildDetailed(this.Settings.Vendor);
             this.lastRegex = built.Regex;
             this.dropped = built.Dropped;
-            this.log.Info($"enable v{PluginVersion}: regex='{this.lastRegex}' ({this.lastRegex.Length}/{RegexBuilder.MaxLength} chars, dropped={this.dropped.Count})");
+            this.log.Info($"enable v{PluginVersion}: regex='{this.lastRegex}' ({this.lastRegex.Length}/{RegexBuilder.LimitFor(this.Settings.Vendor ?? new VendorSettings())} chars, dropped={this.dropped.Count})");
         }
 
         /// <inheritdoc/>
@@ -106,7 +106,7 @@ namespace VendorRegex
             var v = this.Settings.Vendor ??= new VendorSettings();
 
             ImGui.TextDisabled("Строка поиска собирается из галочек ниже.");
-            ImGui.Text($"Результат ({this.lastRegex.Length}/{RegexBuilder.MaxLength} симв.): ");
+            ImGui.Text($"Результат ({this.lastRegex.Length}/{RegexBuilder.LimitFor(this.Settings.Vendor ?? new VendorSettings())} симв.): ");
             ImGui.SameLine();
             ImGui.PushStyleColor(ImGuiCol.Text, this.lastRegex.Length == 0 ? Red : Green);
             ImGui.TextWrapped(this.lastRegex.Length == 0 ? "(пусто)" : this.lastRegex);
@@ -122,7 +122,7 @@ namespace VendorRegex
             if (this.dropped.Count > 0)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Red);
-                ImGui.TextWrapped($"не влезло в {RegexBuilder.MaxLength}: {string.Join(", ", this.dropped)}");
+                ImGui.TextWrapped($"не влезло в {RegexBuilder.LimitFor(this.Settings.Vendor ?? new VendorSettings())}: {string.Join(", ", this.dropped)}");
                 ImGui.PopStyleColor();
             }
 
@@ -131,6 +131,9 @@ namespace VendorRegex
             ImGui.Checkbox("Вставлять автоматически (Ctrl+F)", ref this.Settings.AutoPaste);
             ImGui.SameLine();
             ImGui.Checkbox("OR вместо AND", ref v.OrMode);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(120f);
+            ImGui.DragInt("Лимит символов", ref v.MaxLength, 5f, RegexBuilder.LegacyMaxLength, RegexBuilder.DefaultMaxLength);
 
             ImGui.Separator();
             if (ImGui.CollapsingHeader("Качество редкость сокеты"))

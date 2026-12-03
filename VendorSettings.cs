@@ -91,6 +91,9 @@ namespace VendorRegex
         public int ItemLevelMax;
         public int CharacterLevelMin;
         public int CharacterLevelMax;
+        /// <summary>Max characters the search box accepts. PoE2 0.5.0+ allows 250, older clients 50.</summary>
+        public int MaxLength = 250;
+
         public bool OrMode = true;
         public bool Round10;
         public string CustomText = string.Empty;
