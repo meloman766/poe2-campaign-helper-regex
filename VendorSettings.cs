@@ -71,6 +71,7 @@ namespace VendorRegex
         public bool SkillLevelCold;
         public bool SkillLevelLightning;
         public bool SkillLevelPhysical;
+        public bool SkillLevelChaos;
         public bool SkillLevelProjectile;
         /// <summary>Match the bare "spiri" token (poe2.re behaviour): any Spirit, 5 chars.</summary>
         public bool SpiritAny;

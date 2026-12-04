@@ -28,7 +28,7 @@ namespace VendorRegex
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "2.7.0";
+        private const string PluginVersion = "2.7.1";
 
         private DiagnosticLog? log;
 
@@ -225,6 +225,8 @@ namespace VendorRegex
                 ImGui.Checkbox("+ lightning spell", ref v.SkillLevelLightning);
                 ImGui.SameLine();
                 ImGui.Checkbox("+ physical spell", ref v.SkillLevelPhysical);
+                ImGui.SameLine();
+                ImGui.Checkbox("+ chaos spell", ref v.SkillLevelChaos);
 
                 ImGui.Separator();
                 ImGui.Checkbox("Spirit (любой, spiri)", ref v.SpiritAny);

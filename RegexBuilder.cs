@@ -256,6 +256,7 @@ namespace VendorRegex
             Mod(s.SkillLevelCold, "^\\+.*ld sp.*ls$", 89, "+ cold spell");
             Mod(s.SkillLevelLightning, "^\\+.*ng sp.*ls$", 88, "+ lightning spell");
             Mod(s.SkillLevelPhysical, "^\\+.*al sp.*ls$", 87, "+ physical spell");
+            Mod(s.SkillLevelChaos, "^\\+.*os sp.*ls$", 86, "+ chaos spell");
 
             if (BuildSpiritMin(s.SpiritMin) is { } spirit)
             {

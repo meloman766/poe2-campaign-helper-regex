@@ -58,6 +58,15 @@ namespace RegexChecks
             Expect("\"s: (am|sc|boo|he)|^\\+.*al sp.*ls$\"",
                 new VendorSettings { SkillLevelPhysical = true }, "physical spell skills");
 
+            Expect("\"s: (am|sc|boo|he)|^\\+.*os sp.*ls$\"",
+                new VendorSettings { SkillLevelChaos = true }, "chaos spell skills");
+
+            // The chaos token must hit the real modifier line and nothing else obvious.
+            var chaosToken = "^\\+.*os sp.*ls$";
+            Check(System.Text.RegularExpressions.Regex.IsMatch("+2 to Level of all Chaos Spell Skills", chaosToken, System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                "chaos token does not match '+2 to Level of all Chaos Spell Skills'");
+            Check(!System.Text.RegularExpressions.Regex.IsMatch("+2 to Level of all Fire Spell Skills", chaosToken, System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                "chaos token falsely matches the fire spell line");
             Expect("\"s: (am|sc|boo|he)|m level: (1\\d|20)\\b\"",
                 new VendorSettings { ItemLevelMin = 10, ItemLevelMax = 20 }, "ilvl 10-20");
 
