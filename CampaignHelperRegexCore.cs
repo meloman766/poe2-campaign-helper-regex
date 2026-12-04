@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.5.0";
+        private const string PluginVersion = "3.5.1";
 
         private DiagnosticLog? log;
 
@@ -363,7 +363,7 @@ namespace CampaignHelperRegex
             var done = this.Settings.DoneBonuses ??= new List<string>();
             var scale = Math.Clamp(this.Settings.BonusFontScale, 0.6f, 1.2f);
 
-            ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.Always);
+            ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSizeConstraints(new Vector2(230f, 0f), new Vector2(1100f, 1500f));
             ImGui.SetNextWindowBgAlpha(0.92f);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 6f));
@@ -490,11 +490,6 @@ namespace CampaignHelperRegex
                 }
             }
 
-            if (this.Settings.Pinned)
-            {
-                ImGui.EndDisabled();
-            }
-
             if (ImGui.SmallButton("сброс акта"))
             {
                 done.RemoveAll(id => entries.Any(e => e.Id == id));
@@ -502,6 +497,12 @@ namespace CampaignHelperRegex
                 this.bonusSaveAt = Now() + 0.5d;
             }
 
+            if (this.Settings.Pinned)
+            {
+                ImGui.EndDisabled();
+            }
+
+            this.Settings.BonusPosition = ImGui.GetWindowPos();
             ImGui.SetWindowFontScale(1f);
             ImGui.End();
             ImGui.PopStyleVar(2);
@@ -618,7 +619,8 @@ namespace CampaignHelperRegex
 
                 if (hovered && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
                 {
-                    this.Settings.BonusPosition += ImGui.GetIO().MouseDelta;
+                    // Move in the same frame, otherwise the window lags one frame behind the cursor.
+                    ImGui.SetWindowPos(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta);
                 }
             }
 
