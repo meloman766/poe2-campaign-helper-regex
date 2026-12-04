@@ -28,7 +28,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "3.1.0";
+        private const string PluginVersion = "3.2.0";
 
         private DiagnosticLog? log;
 
@@ -118,7 +118,6 @@ namespace CampaignHelperRegex
             }
 
             this.PumpLog();
-            this.ScheduleDeathsQuery();
             this.TickChatCommand();
             this.TickPendingPaste();
             this.DrawWindow();
@@ -149,6 +148,16 @@ namespace CampaignHelperRegex
                 ImGui.TextWrapped($"не влезло в {RegexBuilder.LimitFor(v)}: {string.Join(", ", this.dropped)}");
                 ImGui.PopStyleColor();
             }
+
+            if (ImGui.Button("Обновить смерти (/deaths)"))
+            {
+                this.chatCommand = "/deaths";
+                this.chatAt = Now() + 1.0d;
+                this.log?.Info("deaths: manual /deaths requested");
+            }
+
+            ImGui.SameLine();
+            ImGui.TextDisabled($"чар: {(string.IsNullOrEmpty(this.characterName) ? "?" : this.characterName)}");
 
             ImGui.Checkbox("Авто-отметка бонусов из лога", ref this.Settings.AutoTrack);
             ImGui.SameLine();
@@ -372,13 +381,6 @@ namespace CampaignHelperRegex
 
             var deathsSaved = this.Settings.Deaths ??= new Dictionary<string, int>();
             deathsSaved.TryGetValue(this.characterName ?? string.Empty, out var deathCount);
-            var deathsLabel = $"смерти: {deathCount}";
-            var deathsSize = ImGui.CalcTextSize(deathsLabel);
-            var titleBarHeight = ImGui.GetFontSize() + ImGui.GetStyle().FramePadding.Y * 2f;
-            var deathsPos = new Vector2(
-                ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - deathsSize.X - ImGui.GetStyle().WindowPadding.X,
-                ImGui.GetWindowPos().Y + ((titleBarHeight - deathsSize.Y) * 0.5f));
-            ImGui.GetWindowDrawList().AddText(deathsPos, ImGui.GetColorU32(Gold), deathsLabel);
 
             if (!this.Settings.BonusPlaced)
             {
@@ -392,10 +394,7 @@ namespace CampaignHelperRegex
             ImGui.SameLine();
             ImGui.TextDisabled($"всего {totalDone}/{BonusTable.All.Count}");
 
-            if (this.Settings.ShowButton)
-            {
-                this.DrawRegexButtonRight();
-            }
+            this.DrawHeaderRight(deathCount);
 
             this.frameCounter++;
             if (this.frameCounter % 300 == 1)
@@ -496,22 +495,36 @@ namespace CampaignHelperRegex
             }
         }
 
-        /// <summary>Puts the regex button at the top-right corner of the current window.</summary>
-        private void DrawRegexButtonRight()
+        /// <summary>Right side of the header: the death counter and the regex button.</summary>
+        private void DrawHeaderRight(int deathCount)
         {
-            const string label = "regex";
-            var textWidth = ImGui.CalcTextSize(label).X;
-            var buttonWidth = textWidth + (ImGui.GetStyle().FramePadding.X * 2f);
-            var target = ImGui.GetWindowWidth() - buttonWidth - ImGui.GetStyle().WindowPadding.X;
+            var style = ImGui.GetStyle();
+            var deathsLabel = $"смерти: {deathCount}";
+            var deathsWidth = ImGui.CalcTextSize(deathsLabel).X;
+            var buttonWidth = ImGui.CalcTextSize("regex").X + (style.FramePadding.X * 2f);
+            var gap = 12f;
+            var rightEdge = ImGui.GetWindowWidth() - style.WindowPadding.X;
+            var startX = rightEdge - buttonWidth - gap - deathsWidth;
 
-            ImGui.SameLine(Math.Max(target, ImGui.GetCursorPosX() + 8f));
+            ImGui.SameLine(Math.Max(startX, ImGui.GetCursorPosX() + 8f));
+
+            ImGui.PushStyleColor(ImGuiCol.Text, Gold);
+            ImGui.TextUnformatted(deathsLabel);
+            ImGui.PopStyleColor();
+
+            if (!this.Settings.ShowButton)
+            {
+                return;
+            }
+
+            ImGui.SameLine();
 
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.16f, 0.20f, 0.30f, 1f));
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.24f, 0.30f, 0.44f, 1f));
             ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.30f, 0.38f, 0.55f, 1f));
             ImGui.PushStyleColor(ImGuiCol.Text, Gold);
 
-            var clicked = ImGui.Button(label);
+            var clicked = ImGui.Button("regex");
             ImGui.PopStyleColor(4);
 
             if (ImGui.IsItemHovered())
@@ -524,7 +537,6 @@ namespace CampaignHelperRegex
                 this.TriggerRegex();
             }
         }
-
         private void TriggerRegex()
         {
             var built = RegexBuilder.BuildDetailed(this.Settings.Vendor ?? new VendorSettings());
@@ -785,31 +797,6 @@ namespace CampaignHelperRegex
                 this.Settings.DoneBonuses = done;
                 this.bonusSaveAt = Now() + 0.5d;
             }
-        }
-
-        /// <summary>Asks the game for the death total once, when the character has no saved baseline.</summary>
-        private void ScheduleDeathsQuery()
-        {
-            if (this.chatAt > 0d || this.deathsReplyUntil > Now())
-            {
-                return;
-            }
-
-            if (string.IsNullOrEmpty(this.characterName) || !this.Settings.AutoTrack)
-            {
-                return;
-            }
-
-            var deaths = this.Settings.Deaths ??= new Dictionary<string, int>();
-            if (deaths.ContainsKey(this.characterName))
-            {
-                return;
-            }
-
-            // A new character for the plugin: learn the total from the game itself.
-            this.chatCommand = "/deaths";
-            this.chatAt = Now() + 2.0d;
-            this.log?.Info($"deaths: no baseline for '{this.characterName}', asking via /deaths");
         }
 
         /// <summary>Sends the queued chat command and opens a short window for the reply.</summary>
