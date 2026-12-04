@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.4.2";
+        private const string PluginVersion = "3.5.0";
 
         private DiagnosticLog? log;
 
@@ -363,13 +363,13 @@ namespace CampaignHelperRegex
             var done = this.Settings.DoneBonuses ??= new List<string>();
             var scale = Math.Clamp(this.Settings.BonusFontScale, 0.6f, 1.2f);
 
-            ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.Always);
             ImGui.SetNextWindowSizeConstraints(new Vector2(230f, 0f), new Vector2(1100f, 1500f));
             ImGui.SetNextWindowBgAlpha(0.92f);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 6f));
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, 3f));
 
-            var flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize;
+            var flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize;
             if (this.Settings.Pinned)
             {
                 flags |= ImGuiWindowFlags.NoMove;
@@ -382,8 +382,7 @@ namespace CampaignHelperRegex
                 return;
             }
 
-            this.Settings.BonusPosition = ImGui.GetWindowPos();
-            this.DrawTitleBarPin();
+            this.DrawOwnHeader(act);
             ImGui.SetWindowFontScale(scale);
 
             var (charLevel, areaLevel) = this.ReadLevels();
@@ -562,44 +561,68 @@ namespace CampaignHelperRegex
                 ImGui.PopStyleColor();
             }
         }
-        /// <summary>Draws the pin in the title bar, at the far right edge, and handles its click.</summary>
-        private void DrawTitleBarPin()
+        /// <summary>
+        ///     Own header row: the window title on the left, the pin button at the very right edge.
+        ///     The row is also the drag handle, except when the window is pinned.
+        /// </summary>
+        private void DrawOwnHeader(int act)
         {
             var style = ImGui.GetStyle();
-            const float size = 16f;
-            var titleBarHeight = ImGui.GetFontSize() + (style.FramePadding.Y * 2f);
-            var pos = new Vector2(
-                ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - size - 4f,
-                ImGui.GetWindowPos().Y + ((titleBarHeight - size) * 0.5f));
+            const float pinSize = 16f;
+            var pinButton = new Vector2(pinSize + 6f, pinSize + 2f);
+            var headerTop = ImGui.GetCursorScreenPos();
+            var headerHeight = Math.Max(pinButton.Y, ImGui.GetFontSize() + 4f);
 
-            var min = pos;
-            var max = pos + new Vector2(size, size);
-            var hovered = ImGui.IsMouseHoveringRect(min, max);
+            ImGui.TextUnformatted($"Бонусы - {BonusTable.ActName(act)}");
 
-            if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            var rightEdge = ImGui.GetWindowWidth() - style.WindowPadding.X;
+            var targetX = rightEdge - pinButton.X;
+
+            ImGui.SameLine(Math.Max(targetX, ImGui.GetCursorPosX() + 8f));
+
+            var pinned = this.Settings.Pinned;
+            ImGui.PushStyleColor(ImGuiCol.Button, pinned ? new Vector4(0.30f, 0.38f, 0.55f, 1f) : new Vector4(0.14f, 0.16f, 0.22f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.26f, 0.32f, 0.46f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.30f, 0.38f, 0.55f, 1f));
+            var clicked = ImGui.Button("##pin", pinButton);
+            ImGui.PopStyleColor(3);
+
+            var min = ImGui.GetItemRectMin();
+            var max = ImGui.GetItemRectMax();
+            var center = new Vector2((min.X + max.X) * 0.5f, min.Y + ((max.Y - min.Y) * 0.42f));
+            var drawList = ImGui.GetWindowDrawList();
+            var pinColor = ImGui.GetColorU32(pinned ? new Vector4(1f, 0.86f, 0.45f, 1f) : Gold);
+            drawList.AddCircleFilled(center, 3.2f, pinColor);
+            drawList.AddLine(center + new Vector2(0f, 3.2f), center + new Vector2(0f, 8.5f), pinColor, 1.6f);
+            drawList.AddLine(center + new Vector2(-2.4f, 5.8f), center + new Vector2(2.4f, 5.8f), pinColor, 1.4f);
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(pinned ? "открепить окно" : "закрепить: активны только прищепка и regex");
+            }
+
+            if (clicked)
             {
                 this.Settings.Pinned = !this.Settings.Pinned;
                 this.SaveSettings();
                 this.log?.Info($"pinned={this.Settings.Pinned}");
             }
 
-            var pinned = this.Settings.Pinned;
-            var drawList = ImGui.GetWindowDrawList();
-            var color = ImGui.GetColorU32(pinned ? new Vector4(1f, 0.86f, 0.45f, 1f) : new Vector4(0.92f, 0.92f, 0.92f, 0.85f));
-
-            if (hovered)
+            // Drag by the header, unless pinned.
+            if (!pinned)
             {
-                drawList.AddRectFilled(min - new Vector2(2f, 2f), max + new Vector2(2f, 2f), ImGui.GetColorU32(new Vector4(0.30f, 0.38f, 0.55f, 0.55f)), 3f);
-                ImGui.BeginTooltip();
-                ImGui.TextUnformatted(pinned ? "открепить окно" : "закрепить: активны только прищепка и regex");
-                ImGui.EndTooltip();
+                var hovered = ImGui.IsMouseHoveringRect(
+                    headerTop,
+                    new Vector2(headerTop.X + ImGui.GetWindowWidth(), headerTop.Y + headerHeight)) &&
+                    !ImGui.IsItemHovered();
+
+                if (hovered && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+                {
+                    this.Settings.BonusPosition += ImGui.GetIO().MouseDelta;
+                }
             }
 
-            // Pin: a round head, a stem and a cross bar.
-            var center = new Vector2((min.X + max.X) * 0.5f, min.Y + 5f);
-            drawList.AddCircleFilled(center, 3.4f, color);
-            drawList.AddLine(center + new Vector2(0f, 3.4f), center + new Vector2(0f, 9.5f), color, 1.6f);
-            drawList.AddLine(center + new Vector2(-2.6f, 6.2f), center + new Vector2(2.6f, 6.2f), color, 1.4f);
+            ImGui.Separator();
         }
         /// <summary>Right side of the header: the death counter and the regex button.</summary>
         private void DrawHeaderRight(int deathCount)
