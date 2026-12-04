@@ -28,7 +28,7 @@ namespace VendorRegex
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "2.7.1";
+        private const string PluginVersion = "2.8.0";
 
         private DiagnosticLog? log;
 
@@ -39,6 +39,9 @@ namespace VendorRegex
         private List<string> dropped = new();
 
         private int frameCounter;
+        private ClientLogTail? logTail;
+        private string currentAreaId = string.Empty;
+        private string characterName = string.Empty;
         private int lastAct = 1;
         private double bonusSaveAt;
 
@@ -71,6 +74,8 @@ namespace VendorRegex
             this.Settings.DoneBonuses ??= new List<string>();
             this.log = new DiagnosticLog(this.DllDirectory) { Enabled = true };
 
+            this.StartLogTail();
+
             var built = RegexBuilder.BuildDetailed(this.Settings.Vendor);
             this.lastRegex = built.Regex;
             this.dropped = built.Dropped;
@@ -80,7 +85,12 @@ namespace VendorRegex
         }
 
         /// <inheritdoc/>
-        public override void OnDisable() => this.SaveSettings();
+        public override void OnDisable()
+        {
+            this.logTail?.Dispose();
+            this.logTail = null;
+            this.SaveSettings();
+        }
 
         /// <inheritdoc/>
         public override void SaveSettings()
@@ -104,6 +114,7 @@ namespace VendorRegex
                 return;
             }
 
+            this.PumpLog();
             this.TickPendingPaste();
             this.DrawWindow();
         }
@@ -133,6 +144,11 @@ namespace VendorRegex
                 ImGui.TextWrapped($"не влезло в {RegexBuilder.LimitFor(v)}: {string.Join(", ", this.dropped)}");
                 ImGui.PopStyleColor();
             }
+
+            ImGui.Checkbox("Авто-отметка бонусов из лога", ref this.Settings.AutoTrack);
+            ImGui.SameLine();
+            ImGui.TextDisabled(this.logTail is { Running: true } tail ? $"лог: {tail.Path}" : "лог не подключён");
+            ImGui.InputText("Client.txt (пусто = рядом с игрой)", ref this.Settings.LogPathOverride, 260);
 
             ImGui.Checkbox("Кнопка regex в окне", ref this.Settings.ShowButton);
             ImGui.SameLine();
@@ -379,7 +395,13 @@ namespace VendorRegex
             foreach (var entry in entries)
             {
                 var isDone = done.Contains(entry.Id);
-                if (ImGui.Checkbox($"##{entry.Id}", ref isDone))
+
+                // Ticking is automatic only: the checkbox is a status indicator, not a control.
+                ImGui.BeginDisabled();
+                var clicked = ImGui.Checkbox($"##{entry.Id}", ref isDone);
+                ImGui.EndDisabled();
+
+                if (clicked)
                 {
                     if (isDone)
                     {
@@ -393,9 +415,8 @@ namespace VendorRegex
                         done.Remove(entry.Id);
                     }
 
-                    this.Settings.DoneBonuses = done;
-                    this.bonusSaveAt = Now() + 0.5d;
-                    this.log?.Info($"bonus {entry.Id} -> {(isDone ? "done" : "open")}");
+                    // should never happen while disabled, kept for safety
+                    this.log?.Info($"bonus {entry.Id} clicked while disabled");
                 }
 
                 if (ImGui.IsItemHovered())
@@ -584,6 +605,142 @@ namespace VendorRegex
             }
 
             return this.lastAct;
+        }
+
+        /// <summary>Resolves and starts the client-log reader.</summary>
+        private void StartLogTail()
+        {
+            if (!this.Settings.AutoTrack || this.logTail != null)
+            {
+                return;
+            }
+
+            var path = this.ResolveLogPath();
+            if (string.IsNullOrEmpty(path))
+            {
+                this.log?.Info("auto track: client log not found, will retry");
+                return;
+            }
+
+            this.logTail = new ClientLogTail(path);
+            this.logTail.Start();
+            this.log?.Info($"auto track: reading '{path}' running={this.logTail.Running}");
+        }
+
+        /// <summary>Finds Client.txt next to the game executable, or the configured override.</summary>
+        private string ResolveLogPath()
+        {
+            var custom = this.Settings.LogPathOverride;
+            if (!string.IsNullOrWhiteSpace(custom) && File.Exists(custom))
+            {
+                return custom;
+            }
+
+            try
+            {
+                var pid = Core.Process.Pid;
+                if (pid != 0)
+                {
+                    using var process = Process.GetProcessById((int)pid);
+                    var exe = process.MainModule?.FileName;
+                    if (!string.IsNullOrEmpty(exe))
+                    {
+                        var dir = Path.GetDirectoryName(exe);
+                        if (!string.IsNullOrEmpty(dir))
+                        {
+                            var candidate = Path.Join(dir, "logs", "Client.txt");
+                            if (File.Exists(candidate))
+                            {
+                                return candidate;
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // access to the module list can fail; fall through to the disk scan
+            }
+
+            // Last resort: the usual Steam library locations.
+            var roots = new[]
+            {
+                @"C:\Program Files (x86)\Steam\steamapps\common",
+                @"C:\Program Files\Steam\steamapps\common",
+                @"D:\SteamLibrary\steamapps\common",
+                @"E:\SteamLibrary\steamapps\common",
+                @"F:\SteamLibrary\steamapps\common",
+            };
+
+            foreach (var root in roots)
+            {
+                try
+                {
+                    var candidate = Path.Join(root, "Path of Exile 2", "logs", "Client.txt");
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+                catch
+                {
+                    // ignore bad roots
+                }
+            }
+
+            return string.Empty;
+        }
+
+        /// <summary>Consumes new log lines and ticks bonuses that the game reported.</summary>
+        private void PumpLog()
+        {
+            if (!this.Settings.AutoTrack)
+            {
+                return;
+            }
+
+            if (this.logTail == null)
+            {
+                this.StartLogTail();
+                if (this.logTail == null)
+                {
+                    return;
+                }
+            }
+
+            var done = this.Settings.DoneBonuses ??= new List<string>();
+            var changed = false;
+            var guard = 0;
+
+            while (this.logTail.TryDequeue(out var line) && guard++ < 500)
+            {
+                if (BonusAutoRules.TryParseArea(line, out var areaId))
+                {
+                    this.currentAreaId = areaId;
+                    continue;
+                }
+
+                if (BonusAutoRules.TryParseCharacter(line, out var name))
+                {
+                    this.characterName = name;
+                }
+
+                var bonusId = BonusAutoRules.Match(line, this.currentAreaId);
+                if (bonusId == null || done.Contains(bonusId))
+                {
+                    continue;
+                }
+
+                done.Add(bonusId);
+                changed = true;
+                this.log?.Info($"auto bonus {bonusId} (area '{this.currentAreaId}'): {line.Trim()}");
+            }
+
+            if (changed)
+            {
+                this.Settings.DoneBonuses = done;
+                this.bonusSaveAt = Now() + 0.5d;
+            }
         }
 
         private static double Now() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;

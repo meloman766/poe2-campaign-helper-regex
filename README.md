@@ -25,6 +25,17 @@
 
 Данные: 27 записей (акты 1–4 и Interlude) с poe2wiki «List of quest rewards», ревизия от 30.05.2026.
 
+### Авто-отметка
+
+Галочки ставятся сами, снять вручную нельзя (только «сброс акта»). Источник — `Client.txt` игры, подход как в [Tazdradup/Poe2AutoSplit](https://github.com/Tazdraperm/Poe2AutoSplit):
+
+- `Generating level N area "G1_11"` — текущая зона (для акта и для различения одинаковых наград);
+- `<персонаж> has received +10% to [Resistances|Cold Resistance]` и подобные строки — награда выдана;
+- голоса боссов (`The King in the Mists: ...`, `Yama The White: ...`) — для боссов без строки награды;
+- `You have received 2 Weapon Set Passive Skill Points.` — общая строка, поэтому сопоставляется по зоне.
+
+Файл лога ищется рядом с исполняемым файлом игры (`logs/Client.txt`), при неудаче — по типовым путям Steam; можно задать путь вручную в настройках.
+
 ## Настройки (всё в конфиге, в игре)
 
 - редкость: Rare / Magic / Normal, Quality, Sockets;

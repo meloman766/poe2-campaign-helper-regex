@@ -35,6 +35,12 @@ namespace VendorRegex
         /// <summary>Gets or sets a value indicating whether the act bonus checklist is drawn.</summary>
         public bool ShowBonuses = true;
 
+        /// <summary>Gets or sets a value indicating whether bonuses are ticked from the client log.</summary>
+        public bool AutoTrack = true;
+
+        /// <summary>Gets or sets an explicit path to Client.txt (empty = next to the game exe).</summary>
+        public string LogPathOverride = string.Empty;
+
         /// <summary>Gets or sets a value indicating whether the bonus text is shown in the row.</summary>
         public bool ShowBonusText = true;
 

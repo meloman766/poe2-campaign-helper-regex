@@ -188,6 +188,74 @@ namespace RegexChecks
             Check(BonusTable.ForAct(2).Count == 4, "ForAct(2) should return 4 entries");
             Check(BonusTable.ForAct(9).Count == 0, "ForAct(9) should be empty");
             Console.WriteLine($"  acts                           -> {string.Join(", ", BonusTable.Acts)}");
+            // ---- auto tracking rules ----
+            Console.WriteLine("auto rules:");
+
+            const string ColdRes = "2026/12/02 08:42:52 4314609 3ef23348 [INFO Client 25632] : start_testa has received +10% to [Resistances|Cold Resistance].";
+            const string Spirit30 = "2026/12/02 23:57:28 20009328 3ef23348 [INFO Client 29452] : start_testa has received +30 to [Spirit|Spirit].";
+            const string Wsp = "2026/12/02 22:25:46 14507609 3ef23348 [INFO Client 9664] : You have received 2 Weapon Set Passive Skill Points.";
+            const string Charm = "2026/09/05 17:51:52 255806796 3ef23348 [INFO Client 17352] : start_testa has received +1 [Charm] Slot.";
+            const string Area = "2026/12/02 22:20:00 14507609 3ef23348 [INFO Client 9664] Generating level 5 area \"G1_11\"";
+
+            Check(BonusAutoRules.TryParseArea(Area, out var areaId) && areaId == "G1_11", "area line not parsed");
+            Check(BonusAutoRules.TryParseCharacter(ColdRes, out var chr) && chr == "start_testa", "character line not parsed");
+
+            Check(BonusAutoRules.Match(ColdRes, string.Empty) == "a1_beira", "cold res not mapped");
+            Check(BonusAutoRules.Match(Spirit30, "G1_12") == "a1_kingmists", "spirit 30 in Freythorn not mapped");
+            Check(BonusAutoRules.Match(Spirit30, "G3_7") == "a3_ignagduk", "spirit 30 in Azak Bog not mapped");
+            Check(BonusAutoRules.Match(Spirit30, "G2_1") == null, "spirit 30 must not map outside its areas");
+            Check(BonusAutoRules.Match(Wsp, "G1_11") == "a1_crowbell", "WSP in Hunting Grounds not mapped");
+            Check(BonusAutoRules.Match(Wsp, "G3_16") == "a3_heart", "WSP in Aggorat not mapped");
+            Check(BonusAutoRules.Match(Wsp, "G9_99") == null, "WSP outside known areas must not map");
+            Check(BonusAutoRules.Match(Charm, "G2_6") == "a2_relics", "charm slot not mapped");
+
+            var knownIds = new System.Collections.Generic.HashSet<string>(bonuses.Select(e => e.Id));
+            foreach (var ruleId in new[] { "a1_beira", "a1_kingmists", "a2_relics", "a4_tattoos", "i_kochai" })
+            {
+                Check(knownIds.Contains(ruleId), $"rule points at unknown bonus id: {ruleId}");
+            }
+            // Optional replay over a real Client.txt: VENDORREGEX_LOG=<path> dotnet run -c Release
+            var replayPath = Environment.GetEnvironmentVariable("VENDORREGEX_LOG");
+            if (!string.IsNullOrEmpty(replayPath) && System.IO.File.Exists(replayPath))
+            {
+                Console.WriteLine($"replay {replayPath}:");
+                var area = string.Empty;
+                var detected = new System.Collections.Generic.Dictionary<string, string>();
+                var ring = new System.Collections.Generic.Queue<string>();
+                using var replayStream = new System.IO.FileStream(replayPath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite);
+                using var replayReader = new System.IO.StreamReader(replayStream);
+                while (replayReader.ReadLine() is { } raw)
+                {
+                    ring.Enqueue(raw);
+                    if (ring.Count > 300000)
+                    {
+                        ring.Dequeue();
+                    }
+                }
+
+                var lines = ring;
+                foreach (var line in lines)
+                {
+                    if (BonusAutoRules.TryParseArea(line, out var id))
+                    {
+                        area = id;
+                        continue;
+                    }
+
+                    var bonus = BonusAutoRules.Match(line, area);
+                    if (bonus != null && !detected.ContainsKey(bonus))
+                    {
+                        detected[bonus] = area;
+                    }
+                }
+
+                foreach (var pair in detected.OrderBy(p => p.Key))
+                {
+                    Console.WriteLine($"  {pair.Key,-14} area '{pair.Value}'");
+                }
+
+                Console.WriteLine($"  total detected: {detected.Count}");
+            }
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
         }

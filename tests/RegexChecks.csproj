@@ -15,6 +15,7 @@
     <Compile Include="..\RegexBuilder.cs" Link="RegexBuilder.cs" />
     <Compile Include="..\VendorSettings.cs" Link="VendorSettings.cs" />
     <Compile Include="..\BonusTable.cs" Link="BonusTable.cs" />
+    <Compile Include="..\BonusAutoRules.cs" Link="BonusAutoRules.cs" />
   </ItemGroup>
 
 </Project>
