@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.4.0";
+        private const string PluginVersion = "3.4.1";
 
         private DiagnosticLog? log;
 
@@ -546,7 +546,8 @@ namespace CampaignHelperRegex
             const float gap = 8f;
 
             var hasLevels = characterLevel > 0 && areaLevel > 0;
-            var delta = areaLevel - characterLevel;
+            // Positive when the character is above the zone, negative when below it: 32 vs 28 -> (-4).
+            var delta = characterLevel - areaLevel;
             var prefix = hasLevels ? $"Уровень: {characterLevel} " : "Уровень: ? ";
             var bracket = hasLevels ? $"({delta:+0;-0;0})" : string.Empty;
             var bracketColor = delta >= -3 ? Green : delta == -4 ? Orange : Red;
