@@ -4,6 +4,7 @@
 
 namespace VendorRegex
 {
+    using System.Collections.Generic;
     using System.Numerics;
     using GameHelper.Plugin;
 
@@ -30,6 +31,18 @@ namespace VendorRegex
 
         /// <summary>Gets or sets the placement schema version, so new defaults can reposition old installs.</summary>
         public int PlacementVersion = 0;
+
+        /// <summary>Gets or sets a value indicating whether the act bonus checklist is drawn.</summary>
+        public bool ShowBonuses = true;
+
+        /// <summary>Gets or sets the bonus window position.</summary>
+        public Vector2 BonusPosition = new(700f, 300f);
+
+        /// <summary>Gets or sets a value indicating whether the bonus window was placed already.</summary>
+        public bool BonusPlaced = false;
+
+        /// <summary>Gets or sets the ids of collected bonuses.</summary>
+        public List<string> DoneBonuses = new();
 
         /// <summary>Gets or sets the vendor regex configuration.</summary>
         public VendorSettings? Vendor = new();

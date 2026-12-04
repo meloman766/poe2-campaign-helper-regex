@@ -7,6 +7,7 @@ namespace VendorRegex
     using System;
     using System.Collections.Generic;
     using System.Diagnostics;
+    using System.Linq;
     using System.IO;
     using System.Numerics;
     using GameHelper;
@@ -26,7 +27,7 @@ namespace VendorRegex
         private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
 
-        private const string PluginVersion = "2.4.0";
+        private const string PluginVersion = "2.5.0";
 
         private DiagnosticLog? log;
 
@@ -36,6 +37,8 @@ namespace VendorRegex
         private string lastRegex = string.Empty;
         private List<string> dropped = new();
         private int frameCounter;
+        private int lastAct = 1;
+        private double bonusSaveAt;
 
         private string SettingsPath => Path.Join(this.DllDirectory, "config", "settings.json");
 
@@ -98,6 +101,7 @@ namespace VendorRegex
             this.TickPendingPaste();
             this.PlaceButtonOnce();
             this.DrawButton();
+            this.DrawBonuses();
         }
 
         /// <inheritdoc/>
@@ -127,6 +131,8 @@ namespace VendorRegex
             }
 
             ImGui.Checkbox("Показывать кнопку в игре", ref this.Settings.ShowButton);
+            ImGui.SameLine();
+            ImGui.Checkbox("Показывать бонусы акта", ref this.Settings.ShowBonuses);
             ImGui.SameLine();
             ImGui.Checkbox("Вставлять автоматически (Ctrl+F)", ref this.Settings.AutoPaste);
             ImGui.SameLine();
@@ -460,6 +466,164 @@ namespace VendorRegex
             this.Settings.PlacementVersion = 2;
             this.Settings.PositionsInitialized = true;
             this.log?.Info($"button placed at ({this.Settings.ButtonPosition.X:F0},{this.Settings.ButtonPosition.Y:F0}) display=({display.X:F0}x{display.Y:F0})");
+        }
+
+        /// <summary>
+        ///     Act bonus checklist. The act follows the current area automatically; the list shows the
+        ///     bonus, its zone and the boss/task that grants it.
+        /// </summary>
+        private void DrawBonuses()
+        {
+            if (!this.Settings.ShowBonuses)
+            {
+                return;
+            }
+
+            var act = this.DetectAct();
+            var entries = BonusTable.ForAct(act);
+            if (entries.Count == 0)
+            {
+                return;
+            }
+
+            var done = this.Settings.DoneBonuses ??= new List<string>();
+
+            if (!this.Settings.BonusPlaced)
+            {
+                var display = ImGui.GetIO().DisplaySize;
+                if (display.X > 200f && display.Y > 200f)
+                {
+                    this.Settings.BonusPosition = new Vector2(display.X * 0.015f, display.Y * 0.45f + 60f);
+                    this.Settings.BonusPlaced = true;
+                }
+            }
+
+            ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(470f, 0f), new Vector2(1100f, 1400f));
+            ImGui.SetNextWindowBgAlpha(0.92f);
+
+            var flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse;
+
+            if (!ImGui.Begin($"Бонусы · {BonusTable.ActName(act)}###vendorregex_bonuses", flags))
+            {
+                ImGui.End();
+                return;
+            }
+
+            var doneInAct = entries.Count(e => done.Contains(e.Id));
+            var totalDone = BonusTable.All.Count(e => done.Contains(e.Id));
+
+            ImGui.TextColored(new Vector4(0.95f, 0.92f, 0.75f, 1f), $"{BonusTable.ActName(act)}: {doneInAct}/{entries.Count}");
+            ImGui.SameLine();
+            ImGui.TextDisabled($"всего {totalDone}/{BonusTable.All.Count}");
+
+            if (ImGui.SmallButton("сброс акта"))
+            {
+                done.RemoveAll(id => entries.Any(e => e.Id == id));
+                this.Settings.DoneBonuses = done;
+                this.bonusSaveAt = Now() + 0.5d;
+            }
+
+            ImGui.Separator();
+
+            foreach (var entry in entries)
+            {
+                var isDone = done.Contains(entry.Id);
+                if (ImGui.Checkbox($"##{entry.Id}", ref isDone))
+                {
+                    if (isDone)
+                    {
+                        if (!done.Contains(entry.Id))
+                        {
+                            done.Add(entry.Id);
+                        }
+                    }
+                    else
+                    {
+                        done.Remove(entry.Id);
+                    }
+
+                    this.Settings.DoneBonuses = done;
+                    this.bonusSaveAt = Now() + 0.5d;
+                    this.log?.Info($"bonus {entry.Id} -> {(isDone ? "done" : "open")}");
+                }
+
+                ImGui.SameLine();
+
+                ImGui.PushStyleColor(ImGuiCol.Text, isDone
+                    ? new Vector4(0.55f, 0.55f, 0.60f, 1f)
+                    : new Vector4(0.92f, 0.92f, 0.92f, 1f));
+                ImGui.TextUnformatted(entry.Bonus);
+                ImGui.PopStyleColor();
+
+                ImGui.SameLine();
+                ImGui.TextDisabled($"— {entry.Zone} · {entry.Source}");
+            }
+
+            ImGui.Separator();
+            ImGui.TextDisabled("галочки сохраняются; акт берётся из текущей локации");
+
+            ImGui.End();
+
+            if (this.bonusSaveAt > 0d && Now() >= this.bonusSaveAt)
+            {
+                this.bonusSaveAt = 0d;
+                this.SaveSettings();
+            }
+        }
+
+        /// <summary>Detects the act from the current area, keeping the last known value on failure.</summary>
+        private int DetectAct()
+        {
+            try
+            {
+                var details = Core.States.InGameStateObject.CurrentWorldInstance.AreaDetails;
+                if (details == null)
+                {
+                    return this.lastAct;
+                }
+
+                var id = details.Id ?? string.Empty;
+                var act = details.Act;
+                int detected = 0;
+
+                if (act is >= 1 and <= 4)
+                {
+                    detected = act;
+                }
+                else if (id.StartsWith("G1", StringComparison.Ordinal))
+                {
+                    detected = 1;
+                }
+                else if (id.StartsWith("G2", StringComparison.Ordinal))
+                {
+                    detected = 2;
+                }
+                else if (id.StartsWith("G3", StringComparison.Ordinal))
+                {
+                    detected = 3;
+                }
+                else if (id.StartsWith("G4", StringComparison.Ordinal))
+                {
+                    detected = 4;
+                }
+                else if (id.StartsWith("P", StringComparison.Ordinal))
+                {
+                    detected = BonusTable.InterludeAct;
+                }
+
+                if (detected != 0 && detected != this.lastAct)
+                {
+                    this.lastAct = detected;
+                    this.log?.Info($"act -> {BonusTable.ActName(detected)} (area '{id}' name='{details.Name}')");
+                }
+            }
+            catch
+            {
+                // area info can be mid-transition; keep the previous act
+            }
+
+            return this.lastAct;
         }
 
         private static double Now() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;

@@ -2,6 +2,7 @@
 namespace RegexChecks
 {
     using System;
+    using System.Linq;
     using VendorRegex;
 
     internal static class Program
@@ -153,6 +154,31 @@ namespace RegexChecks
                 }
             }
 
+            // ---- bonus table ----
+            Console.WriteLine("bonus table:");
+            var bonuses = BonusTable.All;
+            Console.WriteLine($"  entries                        -> {bonuses.Count}");
+            Check(bonuses.Count == 27, $"expected 27 bonuses, got {bonuses.Count}");
+
+            var ids = new System.Collections.Generic.HashSet<string>();
+            foreach (var entry in bonuses)
+            {
+                Check(!string.IsNullOrWhiteSpace(entry.Id), "bonus without id");
+                Check(ids.Add(entry.Id), $"duplicate bonus id: {entry.Id}");
+                Check(entry.Act is >= 1 and <= BonusTable.InterludeAct, $"bad act on {entry.Id}: {entry.Act}");
+                Check(!string.IsNullOrWhiteSpace(entry.Zone), $"bonus without zone: {entry.Id}");
+                Check(!string.IsNullOrWhiteSpace(entry.Source), $"bonus without source: {entry.Id}");
+                Check(!string.IsNullOrWhiteSpace(entry.Bonus), $"bonus without reward text: {entry.Id}");
+            }
+
+            Check(bonuses.Count(e => e.Act == 1) == 5, "act 1 should have 5 bonuses");
+            Check(bonuses.Count(e => e.Act == 2) == 4, "act 2 should have 4 bonuses");
+            Check(bonuses.Count(e => e.Act == 3) == 5, "act 3 should have 5 bonuses");
+            Check(bonuses.Count(e => e.Act == 4) == 6, "act 4 should have 6 bonuses");
+            Check(bonuses.Count(e => e.Act == BonusTable.InterludeAct) == 7, "interludes should have 7 bonuses");
+            Check(BonusTable.ForAct(2).Count == 4, "ForAct(2) should return 4 entries");
+            Check(BonusTable.ForAct(9).Count == 0, "ForAct(9) should be empty");
+            Console.WriteLine($"  acts                           -> {string.Join(", ", BonusTable.Acts)}");
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
         }
