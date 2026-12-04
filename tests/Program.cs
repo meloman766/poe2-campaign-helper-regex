@@ -167,14 +167,14 @@ namespace RegexChecks
             Console.WriteLine("bonus table:");
             var bonuses = BonusTable.All;
             Console.WriteLine($"  entries                        -> {bonuses.Count}");
-            Check(bonuses.Count == 27, $"expected 27 bonuses, got {bonuses.Count}");
+            Check(bonuses.Count == 20, $"expected 20 bonuses (acts 1-4), got {bonuses.Count}");
 
             var ids = new System.Collections.Generic.HashSet<string>();
             foreach (var entry in bonuses)
             {
                 Check(!string.IsNullOrWhiteSpace(entry.Id), "bonus without id");
                 Check(ids.Add(entry.Id), $"duplicate bonus id: {entry.Id}");
-                Check(entry.Act is >= 1 and <= BonusTable.InterludeAct, $"bad act on {entry.Id}: {entry.Act}");
+                Check(entry.Act is >= 1 and <= 4, $"bad act on {entry.Id}: {entry.Act}");
                 Check(!string.IsNullOrWhiteSpace(entry.Zone), $"bonus without zone: {entry.Id}");
                 Check(!string.IsNullOrWhiteSpace(entry.Source), $"bonus without source: {entry.Id}");
                 Check(!string.IsNullOrWhiteSpace(entry.Bonus), $"bonus without reward text: {entry.Id}");
@@ -184,7 +184,7 @@ namespace RegexChecks
             Check(bonuses.Count(e => e.Act == 2) == 4, "act 2 should have 4 bonuses");
             Check(bonuses.Count(e => e.Act == 3) == 5, "act 3 should have 5 bonuses");
             Check(bonuses.Count(e => e.Act == 4) == 6, "act 4 should have 6 bonuses");
-            Check(bonuses.Count(e => e.Act == BonusTable.InterludeAct) == 7, "interludes should have 7 bonuses");
+
             Check(BonusTable.ForAct(2).Count == 4, "ForAct(2) should return 4 entries");
             Check(BonusTable.ForAct(9).Count == 0, "ForAct(9) should be empty");
             Console.WriteLine($"  acts                           -> {string.Join(", ", BonusTable.Acts)}");
@@ -208,12 +208,15 @@ namespace RegexChecks
             Check(BonusAutoRules.Match(Wsp, "G3_16") == "a3_heart", "WSP in Aggorat not mapped");
             Check(BonusAutoRules.Match(Wsp, "G9_99") == null, "WSP outside known areas must not map");
             Check(BonusAutoRules.Match(Charm, "G2_6") == "a2_relics", "charm slot not mapped");
+            Check(BonusAutoRules.Match("You have received 2 Weapon Set Passive Skill Points", "P1_5") == null, "interlude areas must not map any more");
 
             var knownIds = new System.Collections.Generic.HashSet<string>(bonuses.Select(e => e.Id));
-            foreach (var ruleId in new[] { "a1_beira", "a1_kingmists", "a2_relics", "a4_tattoos", "i_kochai" })
+            foreach (var ruleId in BonusAutoRules.RuleBonusIds)
             {
                 Check(knownIds.Contains(ruleId), $"rule points at unknown bonus id: {ruleId}");
             }
+
+            Console.WriteLine($"  rule coverage                  -> {BonusAutoRules.RuleBonusIds.Count} bonuses");
             // Optional replay over a real Client.txt: VENDORREGEX_LOG=<path> dotnet run -c Release
             var replayPath = Environment.GetEnvironmentVariable("VENDORREGEX_LOG");
             if (!string.IsNullOrEmpty(replayPath) && System.IO.File.Exists(replayPath))

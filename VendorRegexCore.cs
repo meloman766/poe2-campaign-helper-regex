@@ -28,7 +28,7 @@ namespace VendorRegex
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "2.8.0";
+        private const string PluginVersion = "2.9.0";
 
         private DiagnosticLog? log;
 
@@ -396,12 +396,8 @@ namespace VendorRegex
             {
                 var isDone = done.Contains(entry.Id);
 
-                // Ticking is automatic only: the checkbox is a status indicator, not a control.
-                ImGui.BeginDisabled();
-                var clicked = ImGui.Checkbox($"##{entry.Id}", ref isDone);
-                ImGui.EndDisabled();
-
-                if (clicked)
+                // Auto tracking only ever adds; the checkbox stays clickable for manual edits.
+                if (ImGui.Checkbox($"##{entry.Id}", ref isDone))
                 {
                     if (isDone)
                     {
@@ -415,8 +411,21 @@ namespace VendorRegex
                         done.Remove(entry.Id);
                     }
 
-                    // should never happen while disabled, kept for safety
-                    this.log?.Info($"bonus {entry.Id} clicked while disabled");
+                    if (isDone)
+                    {
+                        if (!done.Contains(entry.Id))
+                        {
+                            done.Add(entry.Id);
+                        }
+                    }
+                    else
+                    {
+                        done.Remove(entry.Id);
+                    }
+
+                    this.Settings.DoneBonuses = done;
+                    this.bonusSaveAt = Now() + 0.5d;
+                    this.log?.Info($"bonus {entry.Id} -> {(isDone ? "done" : "open")} (manual)");
                 }
 
                 if (ImGui.IsItemHovered())
@@ -587,10 +596,6 @@ namespace VendorRegex
                 else if (id.StartsWith("G4", StringComparison.Ordinal))
                 {
                     detected = 4;
-                }
-                else if (id.StartsWith("P", StringComparison.Ordinal))
-                {
-                    detected = BonusTable.InterludeAct;
                 }
 
                 if (detected != 0 && detected != this.lastAct)

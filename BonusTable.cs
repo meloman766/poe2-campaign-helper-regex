@@ -13,7 +13,7 @@ namespace VendorRegex
         /// <summary>Gets or sets the stable id used for the saved progress.</summary>
         public string Id { get; set; } = string.Empty;
 
-        /// <summary>Gets or sets the act number (5 = Interludes).</summary>
+        /// <summary>Gets or sets the act number (1-4).</summary>
         public int Act { get; set; }
 
         /// <summary>Gets or sets the zone where the bonus is found.</summary>
@@ -28,13 +28,10 @@ namespace VendorRegex
 
     /// <summary>
     ///     Permanent campaign bonuses, taken from poe2wiki's "List of quest rewards"
-    ///     (revision of 30 May 2026): Acts 1-4 plus the Interludes.
+    ///     (revision of 30 May 2026). Only Acts 1-4 for now.
     /// </summary>
     public static class BonusTable
     {
-        /// <summary>Act number used for the interlude chain.</summary>
-        public const int InterludeAct = 5;
-
         /// <summary>Gets all bonuses.</summary>
         public static IReadOnlyList<BonusEntry> All { get; } = new List<BonusEntry>
         {
@@ -66,14 +63,6 @@ namespace VendorRegex
             new() { Id = "a4_yama", Act = 4, Zone = "Halls of the Dead", Source = "Yama the White", Bonus = "+2 WSP" },
             new() { Id = "a4_goddess", Act = 4, Zone = "Abandoned Prison", Source = "Goddess of Justice", Bonus = "фласки (выбор)" },
 
-            // ---- Interludes ----
-            new() { Id = "i_oswin", Act = InterludeAct, Zone = "Wolvenhold", Source = "Oswin, The Dread Warden", Bonus = "+2 WSP" },
-            new() { Id = "i_molten", Act = InterludeAct, Zone = "The Khari Crossing", Source = "Molten Shrine", Bonus = "+5% жизни" },
-            new() { Id = "i_akthi", Act = InterludeAct, Zone = "The Khari Crossing", Source = "Akthi + Anundr, the Sandworm", Bonus = "+2 WSP" },
-            new() { Id = "i_kochai", Act = InterludeAct, Zone = "Qimah", Source = "Kochai's Pillar", Bonus = "выбор 1 из 7" },
-            new() { Id = "i_lythara", Act = InterludeAct, Zone = "Kriar Village", Source = "Lythara, The Wayward Spear", Bonus = "+40 Spirit" },
-            new() { Id = "i_yeti", Act = InterludeAct, Zone = "Howling Caves", Source = "The Abominable Yeti", Bonus = "+2 WSP" },
-            new() { Id = "i_kingsmarch", Act = InterludeAct, Zone = "Kingsmarch", Source = "все Interludes пройдены", Bonus = "+2 WSP" },
         };
 
         /// <summary>Gets the entries of one act.</summary>
@@ -81,7 +70,7 @@ namespace VendorRegex
             All.Where(e => e.Act == act).ToList();
 
         /// <summary>Gets the act label used in the window.</summary>
-        public static string ActName(int act) => act == InterludeAct ? "Interlude" : $"Акт {act}";
+        public static string ActName(int act) => $"Акт {act}";
 
         /// <summary>Gets the act numbers that have bonuses, in order.</summary>
         public static IReadOnlyList<int> Acts { get; } = All.Select(e => e.Act).Distinct().OrderBy(a => a).ToList();

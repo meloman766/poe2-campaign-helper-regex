@@ -9,15 +9,15 @@ namespace VendorRegex
     using System.Text.RegularExpressions;
 
     /// <summary>
-    ///     Maps client-log lines to permanent bonus ids.
+    ///     Maps client-log lines to permanent bonus ids, Acts 1-4.
     ///     <para>
-    ///     Two kinds of triggers, like Poe2AutoSplit uses:
-    ///     area lines ("Generating level N area ...") to know where the player is, and
-    ///     reward lines ("&lt;character&gt; has received ..." / "You have received 2 Weapon Set Passive
-    ///     Skill Points.") plus the boss voice lines for the kills that have no reward line.
+    ///     Triggers follow Poe2AutoSplit: area lines ("Generating level N area ...") to know where the
+    ///     player is, reward lines ("&lt;character&gt; has received ..." / "You have received 2 Weapon
+    ///     Set Passive Skill Points.") for the actual hand-in, and boss/other-NPC voice lines for the
+    ///     kills that produce no reward line of their own.
     ///     </para>
     ///     <para>
-    ///     Reward lines that are shared by several bonuses are disambiguated by the current area id.
+    ///     Reward lines shared by several bonuses are disambiguated by the current area id.
     ///     </para>
     /// </summary>
     public static class BonusAutoRules
@@ -28,31 +28,29 @@ namespace VendorRegex
         private static readonly Regex CharacterRegex =
             new("\\] : (?<name>.+?) has received ", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-        private sealed record Rule(string Needle, string[] Areas, string BonusId);
-
         private static readonly string[] NoAreas = Array.Empty<string>();
+
+        private sealed record Rule(string Needle, string[] Areas, string BonusId);
 
         private static readonly List<Rule> Rules = new()
         {
-            // ---- one-to-one reward lines ----
+            // ---- reward lines unique to one bonus ----
             new("has received +10% to [Resistances|Cold Resistance]", NoAreas, "a1_beira"),
             new("has received +10% to [Resistances|Fire Resistance]", NoAreas, "a3_blackjaw"),
             new("has received +10% to [Resistances|Lightning Resistance]", NoAreas, "a2_garukhan"),
             new("has received +20 to maximum Life", NoAreas, "a1_candlemass"),
-            new("has received 5% increased maximum Life", NoAreas, "i_molten"),
             new("has received 5% increased maximum Mana", NoAreas, "a4_navali"),
-            new("has received +40 to [Spirit|Spirit]", NoAreas, "i_lythara"),
 
-            // Spirit +30 is granted by two different bosses: use the area.
+            // Spirit +30 is granted by two bosses, so the area decides.
             new("has received +30 to [Spirit|Spirit]", new[] { "G1_12" }, "a1_kingmists"),
             new("has received +30 to [Spirit|Spirit]", new[] { "G3_7" }, "a3_ignagduk"),
 
-            // Valley of the Titans altar (+1 charm slot and one of the two charm bonuses).
+            // Valley of the Titans: +1 charm slot and one of the two charm bonuses.
             new("has received +1 [Charm] Slot", NoAreas, "a2_relics"),
             new("has received 30% increased [Charm] Charges gained", NoAreas, "a2_relics"),
             new("has received 30% increased [Charm] Effect Duration", NoAreas, "a2_relics"),
 
-            // Venom Crypts vial, choose one of three.
+            // Venom Crypts vial: choose one of three.
             new("has received 25% increased Mana Regeneration Rate", NoAreas, "a3_servi"),
             new("has received 25% increased Stun Threshold", NoAreas, "a3_servi"),
             new("has received 30% increased Elemental Ailment Threshold", NoAreas, "a3_servi"),
@@ -65,22 +63,12 @@ namespace VendorRegex
             new("has received 30% increased Life Recovery from [Flask", NoAreas, "a4_goddess"),
             new("has received 30% increased Mana Recovery from [Flask", NoAreas, "a4_goddess"),
 
-            // Halls of the Dead tattoos: +5 to one attribute (three of them).
+            // Halls of the Dead tattoos: +5 to one attribute.
             new("has received +5 to [Dexterity|Dexterity]", new[] { "G4_4_2" }, "a4_tattoos"),
             new("has received +5 to [Intelligence|Intelligence]", new[] { "G4_4_2" }, "a4_tattoos"),
             new("has received +5 to [Strength|Strength]", new[] { "G4_4_2" }, "a4_tattoos"),
 
-            // Kochai's Pillar in Qimah.
-            new("has received +5 to [Dexterity|Dexterity]", new[] { "P2_6" }, "i_kochai"),
-            new("has received +5 to [Intelligence|Intelligence]", new[] { "P2_6" }, "i_kochai"),
-            new("has received +5 to [Strength|Strength]", new[] { "P2_6" }, "i_kochai"),
-            new("has received +5% to all [ElementalDamage|Elemental] [Resistances]", NoAreas, "i_kochai"),
-            new("has received 15% increased Global Defences", NoAreas, "i_kochai"),
-            new("has received 12% increased Cooldown Recovery Rate", NoAreas, "i_kochai"),
-            new("has received 20% increased Presence", NoAreas, "i_kochai"),
-            new("has received 3% increased Movement Speed", NoAreas, "i_kochai"),
-
-            // ---- "2 Weapon Set Passive Skill Points" is shared, so every rule needs its area ----
+            // ---- "2 Weapon Set Passive Skill Points" is shared: every rule needs its area ----
             new("You have received 2 Weapon Set Passive Skill Points", new[] { "G1_11" }, "a1_crowbell"),
             new("You have received 2 Weapon Set Passive Skill Points", new[] { "G1_13_1", "G1_town" }, "a1_una"),
             new("You have received 2 Weapon Set Passive Skill Points", new[] { "G2_4_1" }, "a2_kabala"),
@@ -89,16 +77,11 @@ namespace VendorRegex
             new("You have received 2 Weapon Set Passive Skill Points", new[] { "G3_16" }, "a3_heart"),
             new("You have received 2 Weapon Set Passive Skill Points", new[] { "G4_2_2" }, "a4_hartlin"),
             new("You have received 2 Weapon Set Passive Skill Points", new[] { "G4_4_2" }, "a4_yama"),
-            new("You have received 2 Weapon Set Passive Skill Points", new[] { "P1_5" }, "i_oswin"),
-            new("You have received 2 Weapon Set Passive Skill Points", new[] { "P2_1" }, "i_akthi"),
-            new("You have received 2 Weapon Set Passive Skill Points", new[] { "P3_4" }, "i_yeti"),
-            new("You have received 2 Weapon Set Passive Skill Points", new[] { "G4_town" }, "i_kingsmarch"),
 
-            // ---- bosses without a reward line: their death voice ----
+            // ---- bosses with no reward line: their death voice (Poe2AutoSplit table) ----
             new("The King in the Mists:", NoAreas, "a1_kingmists"),
             new("Captain Hartlin: Do not", NoAreas, "a4_hartlin"),
             new("Yama The White:", NoAreas, "a4_yama"),
-            new("Oswin, The Dread Warden:", NoAreas, "i_oswin"),
         };
 
         /// <summary>Parses an area id from a "Generating level ..." line.</summary>
@@ -161,6 +144,24 @@ namespace VendorRegex
             }
 
             return null;
+        }
+
+        /// <summary>Gets every bonus id the rules can produce, for tests and diagnostics.</summary>
+        public static IReadOnlyList<string> RuleBonusIds
+        {
+            get
+            {
+                var ids = new List<string>();
+                foreach (var rule in Rules)
+                {
+                    if (!ids.Contains(rule.BonusId))
+                    {
+                        ids.Add(rule.BonusId);
+                    }
+                }
+
+                return ids;
+            }
         }
 
         private static bool MatchesArea(string[] areas, string currentAreaId)
