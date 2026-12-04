@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.4.1";
+        private const string PluginVersion = "3.4.2";
 
         private DiagnosticLog? log;
 
@@ -383,6 +383,7 @@ namespace CampaignHelperRegex
             }
 
             this.Settings.BonusPosition = ImGui.GetWindowPos();
+            this.DrawTitleBarPin();
             ImGui.SetWindowFontScale(scale);
 
             var (charLevel, areaLevel) = this.ReadLevels();
@@ -536,16 +537,13 @@ namespace CampaignHelperRegex
 
         /// <summary>
         ///     Level row: the character level with the area difference in brackets. The bracket value is
-        ///     green down to -3, orange at -4 and red from -5. The pin button sits at the far right.
+        ///     green down to -3, orange at -4 and red from -5.
         /// </summary>
         private void DrawLevelAndPin(int characterLevel, int areaLevel)
         {
-            var style = ImGui.GetStyle();
-            var rightEdge = ImGui.GetWindowWidth() - style.WindowPadding.X;
-            const float pinSize = 18f;
-            const float gap = 8f;
-
+            var rightEdge = ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X;
             var hasLevels = characterLevel > 0 && areaLevel > 0;
+
             // Positive when the character is above the zone, negative when below it: 32 vs 28 -> (-4).
             var delta = characterLevel - areaLevel;
             var prefix = hasLevels ? $"Уровень: {characterLevel} " : "Уровень: ? ";
@@ -553,7 +551,7 @@ namespace CampaignHelperRegex
             var bracketColor = delta >= -3 ? Green : delta == -4 ? Orange : Red;
             var textWidth = ImGui.CalcTextSize(prefix).X + (bracket.Length > 0 ? ImGui.CalcTextSize(bracket).X : 0f);
 
-            ImGui.SetCursorPosX(Math.Max(rightEdge - textWidth - gap - pinSize, ImGui.GetStyle().WindowPadding.X));
+            ImGui.SetCursorPosX(Math.Max(rightEdge - textWidth, ImGui.GetStyle().WindowPadding.X));
 
             ImGui.TextUnformatted(prefix);
             if (bracket.Length > 0)
@@ -563,35 +561,45 @@ namespace CampaignHelperRegex
                 ImGui.TextUnformatted(bracket);
                 ImGui.PopStyleColor();
             }
+        }
+        /// <summary>Draws the pin in the title bar, at the far right edge, and handles its click.</summary>
+        private void DrawTitleBarPin()
+        {
+            var style = ImGui.GetStyle();
+            const float size = 16f;
+            var titleBarHeight = ImGui.GetFontSize() + (style.FramePadding.Y * 2f);
+            var pos = new Vector2(
+                ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - size - 4f,
+                ImGui.GetWindowPos().Y + ((titleBarHeight - size) * 0.5f));
 
-            ImGui.SameLine();
+            var min = pos;
+            var max = pos + new Vector2(size, size);
+            var hovered = ImGui.IsMouseHoveringRect(min, max);
 
-            var pinned = this.Settings.Pinned;
-            ImGui.PushStyleColor(ImGuiCol.Button, pinned ? new Vector4(0.30f, 0.38f, 0.55f, 1f) : new Vector4(0.16f, 0.20f, 0.30f, 1f));
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.26f, 0.32f, 0.46f, 1f));
-            var clicked = ImGui.Button("##pin", new Vector2(pinSize, pinSize));
-            ImGui.PopStyleColor(2);
-
-            var min = ImGui.GetItemRectMin();
-            var max = ImGui.GetItemRectMax();
-            var center = new Vector2((min.X + max.X) * 0.5f, min.Y + ((max.Y - min.Y) * 0.38f));
-            var drawList = ImGui.GetWindowDrawList();
-            var pinColor = ImGui.GetColorU32(pinned ? new Vector4(1f, 0.86f, 0.45f, 1f) : Gold);
-            drawList.AddCircleFilled(center, 3.2f, pinColor);
-            drawList.AddLine(center + new Vector2(0f, 3f), center + new Vector2(0f, 7f), pinColor, 1.6f);
-            drawList.AddLine(center + new Vector2(-2.2f, 4.6f), center + new Vector2(2.2f, 4.6f), pinColor, 1.4f);
-
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetTooltip(pinned ? "открепить окно" : "закрепить: останутся активны только прищепка и regex");
-            }
-
-            if (clicked)
+            if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
             {
                 this.Settings.Pinned = !this.Settings.Pinned;
                 this.SaveSettings();
                 this.log?.Info($"pinned={this.Settings.Pinned}");
             }
+
+            var pinned = this.Settings.Pinned;
+            var drawList = ImGui.GetWindowDrawList();
+            var color = ImGui.GetColorU32(pinned ? new Vector4(1f, 0.86f, 0.45f, 1f) : new Vector4(0.92f, 0.92f, 0.92f, 0.85f));
+
+            if (hovered)
+            {
+                drawList.AddRectFilled(min - new Vector2(2f, 2f), max + new Vector2(2f, 2f), ImGui.GetColorU32(new Vector4(0.30f, 0.38f, 0.55f, 0.55f)), 3f);
+                ImGui.BeginTooltip();
+                ImGui.TextUnformatted(pinned ? "открепить окно" : "закрепить: активны только прищепка и regex");
+                ImGui.EndTooltip();
+            }
+
+            // Pin: a round head, a stem and a cross bar.
+            var center = new Vector2((min.X + max.X) * 0.5f, min.Y + 5f);
+            drawList.AddCircleFilled(center, 3.4f, color);
+            drawList.AddLine(center + new Vector2(0f, 3.4f), center + new Vector2(0f, 9.5f), color, 1.6f);
+            drawList.AddLine(center + new Vector2(-2.6f, 6.2f), center + new Vector2(2.6f, 6.2f), color, 1.4f);
         }
         /// <summary>Right side of the header: the death counter and the regex button.</summary>
         private void DrawHeaderRight(int deathCount)
