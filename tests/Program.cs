@@ -111,7 +111,7 @@ namespace RegexChecks
                 ClassAmulets = true, ClassRings = true, SkillLevelMinion = true, SpiritAny = true,
             });
             Console.WriteLine($"  am+ri+minion+spiri             -> {bare.Regex} ({bare.Length}/{50})");
-            Check(bare.Regex.Contains("|spiri\"", StringComparison.Ordinal), "bare spiri token missing");
+            Check(bare.Regex.Contains("|spirit: \\d\"", StringComparison.Ordinal), "spirit property token missing");
             Check(bare.Length <= 50, "bare spiri build overflows");
 
             // The threshold wins over the bare token when set.
@@ -122,7 +122,7 @@ namespace RegexChecks
             });
             Console.WriteLine($"  spiri vs threshold             -> {precedence.Regex}");
             var precedenceTerms = precedence.Regex.Trim('\"').Split('|');
-            Check(Array.IndexOf(precedenceTerms, "spiri") < 0, "threshold must override the bare spiri token");
+            Check(Array.IndexOf(precedenceTerms, "spirit: \\d") < 0, "threshold must override the any-spirit token");
             // His exact setup: amulets + rings + minion skills + spirit 130. The full spirit term
             // is 30 chars and does not fit, the compact one (19) does.
             var tight = RegexBuilder.BuildDetailed(new VendorSettings
@@ -145,6 +145,20 @@ namespace RegexChecks
             Check(roomy.Length <= 250, "default-limit build overflows 250");
             Check(roomy.Dropped.Count == 0, $"default limit should drop nothing, dropped: {string.Join(", ", roomy.Dropped)}");
             Check(roomy.Regex.Contains("spirit: ", StringComparison.Ordinal), "default limit should keep the full spirit term");
+            // Bare "spiri" matched item names like "Spirit Mantle": the token must not.
+            var anySpirit = RegexBuilder.Build(new VendorSettings
+            {
+                ClassSceptres = false, ClassHelmets = false, ClassBoots = false, ClassAmulets = false,
+                SpiritAny = true, MaxLength = 250,
+            });
+            Console.WriteLine($"  any-spirit                     -> {anySpirit}");
+            var spiritInner = anySpirit.Trim('"');
+            Check(!System.Text.RegularExpressions.Regex.IsMatch("Spirit Mantle", spiritInner, System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                "spirit token still matches the item name 'Spirit Mantle'");
+            Check(System.Text.RegularExpressions.Regex.IsMatch("Spirit: 120", spiritInner, System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                "spirit token does not match the 'Spirit: 120' property");
+            Check(!System.Text.RegularExpressions.Regex.IsMatch("Spirit: 100", "spirit: [1-9]\\d\\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is false,
+                "sanity check on the spirit range helper");
             // Everything that survives must still compile as a regex.
             foreach (var sample in new[] { heavy.Regex, reported.Regex, clvl.Regex })
             {

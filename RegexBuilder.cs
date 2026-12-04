@@ -264,8 +264,10 @@ namespace VendorRegex
             }
             else if (s.SpiritAny)
             {
-                // Same token poe2.re uses: "spiri" matches the "Spirit: 100" property line.
-                Add("spiri", 85, "spirit (любой)");
+                // poe2.re uses the bare "spiri", but that also matches item names such as
+                // "Spirit Mantle". Anchoring on the property label ("Spirit: 120") keeps the
+                // token short while staying name-proof.
+                Add("spirit: \\d", 85, "spirit (любой)");
             }
 
             Mod(s.Rarity, "d rari", 84, "item rarity");
