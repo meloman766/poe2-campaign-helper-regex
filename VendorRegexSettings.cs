@@ -35,6 +35,15 @@ namespace VendorRegex
         /// <summary>Gets or sets a value indicating whether the act bonus checklist is drawn.</summary>
         public bool ShowBonuses = true;
 
+        /// <summary>Gets or sets a value indicating whether the bonus text is shown in the row.</summary>
+        public bool ShowBonusText = true;
+
+        /// <summary>Gets or sets a value indicating whether the zone is shown in the row.</summary>
+        public bool ShowZone;
+
+        /// <summary>Gets or sets a value indicating whether the boss/task is shown in the row.</summary>
+        public bool ShowBoss;
+
         /// <summary>Gets or sets the font scale of the checklist window.</summary>
         public float BonusFontScale = 0.85f;
 

@@ -28,7 +28,7 @@ namespace VendorRegex
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "2.6.0";
+        private const string PluginVersion = "2.7.0";
 
         private DiagnosticLog? log;
 
@@ -140,7 +140,13 @@ namespace VendorRegex
             ImGui.SameLine();
             ImGui.Checkbox("Вставлять автоматически (Ctrl+F)", ref this.Settings.AutoPaste);
 
-            ImGui.SetNextItemWidth(160f);
+            ImGui.Checkbox("в строке: бонус", ref this.Settings.ShowBonusText);
+            ImGui.SameLine();
+            ImGui.Checkbox("локация", ref this.Settings.ShowZone);
+            ImGui.SameLine();
+            ImGui.Checkbox("босс", ref this.Settings.ShowBoss);
+
+            ImGui.SetNextItemWidth(200f);
             ImGui.SliderFloat("Шрифт окна", ref this.Settings.BonusFontScale, 0.6f, 1.2f, "%.2f");
             ImGui.SameLine();
             ImGui.SetNextItemWidth(140f);
@@ -395,14 +401,33 @@ namespace VendorRegex
                     ImGui.SetTooltip($"{entry.Zone} / {entry.Source}");
                 }
 
-                ImGui.SameLine();
-                ImGui.PushStyleColor(ImGuiCol.Text, isDone ? Grey : White);
-                ImGui.TextUnformatted(entry.Bonus);
-                ImGui.PopStyleColor();
-
-                if (ImGui.IsItemHovered())
+                if (this.Settings.ShowBonusText)
                 {
-                    ImGui.SetTooltip($"{entry.Zone} / {entry.Source}");
+                    ImGui.SameLine();
+                    ImGui.PushStyleColor(ImGuiCol.Text, isDone ? Grey : White);
+                    ImGui.TextUnformatted(entry.Bonus);
+                    ImGui.PopStyleColor();
+
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.SetTooltip($"{entry.Zone} / {entry.Source}");
+                    }
+                }
+
+                if (this.Settings.ShowZone)
+                {
+                    ImGui.SameLine();
+                    ImGui.PushStyleColor(ImGuiCol.Text, isDone ? Grey : new Vector4(0.62f, 0.66f, 0.74f, 1f));
+                    ImGui.TextUnformatted(entry.Zone);
+                    ImGui.PopStyleColor();
+                }
+
+                if (this.Settings.ShowBoss)
+                {
+                    ImGui.SameLine();
+                    ImGui.PushStyleColor(ImGuiCol.Text, isDone ? Grey : new Vector4(0.58f, 0.58f, 0.62f, 1f));
+                    ImGui.TextUnformatted(entry.Source);
+                    ImGui.PopStyleColor();
                 }
             }
 
