@@ -7,8 +7,8 @@ namespace VendorRegex
     using System;
     using System.Collections.Generic;
     using System.Diagnostics;
-    using System.Linq;
     using System.IO;
+    using System.Linq;
     using System.Numerics;
     using GameHelper;
     using GameHelper.Plugin;
@@ -17,17 +17,18 @@ namespace VendorRegex
     using Newtonsoft.Json;
 
     /// <summary>
-    ///     One button. Click it and the vendor search string built from the plugin settings is typed
-    ///     into the game's search field (Ctrl+F focuses it). Everything else — classes, mods, movement
-    ///     speed tiers, resistances, level ranges, AND/OR — lives in the plugin settings.
+    ///     One window: the act bonus checklist with the regex button in its top-right corner.
+    ///     Rows show only the bonus; the zone and the boss/task appear in a tooltip on hover.
     /// </summary>
     public sealed class VendorRegexCore : PCore<VendorRegexSettings>
     {
-        private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
-        private static readonly Vector4 Yellow = new(1f, 0.82f, 0.29f, 1f);
+        private static readonly Vector4 Gold = new(0.95f, 0.92f, 0.75f, 1f);
+        private static readonly Vector4 Grey = new(0.55f, 0.55f, 0.60f, 1f);
+        private static readonly Vector4 White = new(0.92f, 0.92f, 0.92f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
+        private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "2.5.0";
+        private const string PluginVersion = "2.6.0";
 
         private DiagnosticLog? log;
 
@@ -36,6 +37,7 @@ namespace VendorRegex
         private string pasteText = string.Empty;
         private string lastRegex = string.Empty;
         private List<string> dropped = new();
+
         private int frameCounter;
         private int lastAct = 1;
         private double bonusSaveAt;
@@ -43,7 +45,7 @@ namespace VendorRegex
         private string SettingsPath => Path.Join(this.DllDirectory, "config", "settings.json");
 
         /// <inheritdoc/>
-        public override string GetDescription() => "Кнопка вендорского regex: моды и ползунки в настройках.";
+        public override string GetDescription() => "Вендорский regex и бонусы акта в одном окне.";
 
         /// <inheritdoc/>
         public override void OnEnable(bool isGameOpened)
@@ -66,11 +68,15 @@ namespace VendorRegex
             }
 
             this.Settings.Vendor ??= new VendorSettings();
+            this.Settings.DoneBonuses ??= new List<string>();
             this.log = new DiagnosticLog(this.DllDirectory) { Enabled = true };
+
             var built = RegexBuilder.BuildDetailed(this.Settings.Vendor);
             this.lastRegex = built.Regex;
             this.dropped = built.Dropped;
-            this.log.Info($"enable v{PluginVersion}: regex='{this.lastRegex}' ({this.lastRegex.Length}/{RegexBuilder.LimitFor(this.Settings.Vendor ?? new VendorSettings())} chars, dropped={this.dropped.Count})");
+            this.log.Info($"enable v{PluginVersion}: regex='{this.lastRegex}' " +
+                          $"({this.lastRegex.Length}/{RegexBuilder.LimitFor(this.Settings.Vendor)} chars, " +
+                          $"dropped={this.dropped.Count}, done bonuses={this.Settings.DoneBonuses.Count})");
         }
 
         /// <inheritdoc/>
@@ -99,9 +105,7 @@ namespace VendorRegex
             }
 
             this.TickPendingPaste();
-            this.PlaceButtonOnce();
-            this.DrawButton();
-            this.DrawBonuses();
+            this.DrawWindow();
         }
 
         /// <inheritdoc/>
@@ -110,7 +114,7 @@ namespace VendorRegex
             var v = this.Settings.Vendor ??= new VendorSettings();
 
             ImGui.TextDisabled("Строка поиска собирается из галочек ниже.");
-            ImGui.Text($"Результат ({this.lastRegex.Length}/{RegexBuilder.LimitFor(this.Settings.Vendor ?? new VendorSettings())} симв.): ");
+            ImGui.Text($"Результат ({this.lastRegex.Length}/{RegexBuilder.LimitFor(v)} симв.): ");
             ImGui.SameLine();
             ImGui.PushStyleColor(ImGuiCol.Text, this.lastRegex.Length == 0 ? Red : Green);
             ImGui.TextWrapped(this.lastRegex.Length == 0 ? "(пусто)" : this.lastRegex);
@@ -126,20 +130,23 @@ namespace VendorRegex
             if (this.dropped.Count > 0)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Red);
-                ImGui.TextWrapped($"не влезло в {RegexBuilder.LimitFor(this.Settings.Vendor ?? new VendorSettings())}: {string.Join(", ", this.dropped)}");
+                ImGui.TextWrapped($"не влезло в {RegexBuilder.LimitFor(v)}: {string.Join(", ", this.dropped)}");
                 ImGui.PopStyleColor();
             }
 
-            ImGui.Checkbox("Показывать кнопку в игре", ref this.Settings.ShowButton);
+            ImGui.Checkbox("Кнопка regex в окне", ref this.Settings.ShowButton);
             ImGui.SameLine();
-            ImGui.Checkbox("Показывать бонусы акта", ref this.Settings.ShowBonuses);
+            ImGui.Checkbox("Показывать бонусы", ref this.Settings.ShowBonuses);
             ImGui.SameLine();
             ImGui.Checkbox("Вставлять автоматически (Ctrl+F)", ref this.Settings.AutoPaste);
+
+            ImGui.SetNextItemWidth(160f);
+            ImGui.SliderFloat("Шрифт окна", ref this.Settings.BonusFontScale, 0.6f, 1.2f, "%.2f");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(140f);
+            ImGui.DragInt("Лимит символов", ref v.MaxLength, 5f, RegexBuilder.LegacyMaxLength, RegexBuilder.DefaultMaxLength);
             ImGui.SameLine();
             ImGui.Checkbox("OR вместо AND", ref v.OrMode);
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(120f);
-            ImGui.DragInt("Лимит символов", ref v.MaxLength, 5f, RegexBuilder.LegacyMaxLength, RegexBuilder.DefaultMaxLength);
 
             ImGui.Separator();
             if (ImGui.CollapsingHeader("Качество редкость сокеты"))
@@ -283,7 +290,6 @@ namespace VendorRegex
             if (ImGui.CollapsingHeader("Прочее"))
             {
                 ImGui.InputText("Свой текст", ref v.CustomText, 120);
-                ImGui.SliderFloat("Масштаб кнопки", ref this.Settings.ButtonScale, 0.8f, 2f, "%.2f");
                 if (ImGui.Button("Открыть лог"))
                 {
                     try
@@ -310,86 +316,130 @@ namespace VendorRegex
             }
         }
 
-        private void DrawButton()
+        private void DrawWindow()
         {
-            if (!this.Settings.ShowButton)
-            {
-                return;
-            }
+            var act = this.DetectAct();
+            var entries = BonusTable.ForAct(act);
+            var done = this.Settings.DoneBonuses ??= new List<string>();
+            var scale = Math.Clamp(this.Settings.BonusFontScale, 0.6f, 1.2f);
 
-            ImGui.SetNextWindowPos(this.Settings.ButtonPosition, ImGuiCond.Always);
-            ImGui.SetNextWindowBgAlpha(this.Settings.ButtonAlpha);
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(6f, 4f));
+            ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(230f, 0f), new Vector2(1100f, 1500f));
+            ImGui.SetNextWindowBgAlpha(0.92f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 6f));
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, 3f));
 
-            var flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize |
-                        ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing;
+            var flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize;
 
-            if (!ImGui.Begin("###vendorregex_button", flags))
+            if (!ImGui.Begin($"Бонусы - {BonusTable.ActName(act)}###vendorregex_window", flags))
             {
                 ImGui.End();
-                ImGui.PopStyleVar();
+                ImGui.PopStyleVar(2);
                 return;
             }
 
-            var scale = Math.Clamp(this.Settings.ButtonScale, 0.8f, 2f);
+            this.Settings.BonusPosition = ImGui.GetWindowPos();
             ImGui.SetWindowFontScale(scale);
+
+            if (!this.Settings.BonusPlaced)
+            {
+                this.Settings.BonusPlaced = true;
+            }
+
+            var doneInAct = entries.Count(e => done.Contains(e.Id));
+            var totalDone = BonusTable.All.Count(e => done.Contains(e.Id));
+
+            ImGui.TextColored(Gold, $"{doneInAct}/{entries.Count}");
+            ImGui.SameLine();
+            ImGui.TextDisabled($"всего {totalDone}/{BonusTable.All.Count}");
+
+            if (this.Settings.ShowButton)
+            {
+                this.DrawRegexButtonRight();
+            }
 
             this.frameCounter++;
             if (this.frameCounter % 300 == 1)
             {
                 var pos = ImGui.GetWindowPos();
                 var size = ImGui.GetWindowSize();
-                var display = ImGui.GetIO().DisplaySize;
-                this.log?.Info($"button draw: pos=({pos.X:F0},{pos.Y:F0}) size=({size.X:F0}x{size.Y:F0}) " +
-                               $"display=({display.X:F0}x{display.Y:F0}) show={this.Settings.ShowButton}");
+                this.log?.Info($"window draw: pos=({pos.X:F0},{pos.Y:F0}) size=({size.X:F0}x{size.Y:F0}) act={act} entries={entries.Count}");
             }
 
-            // Drag grip: a few dots on the left. It is an InvisibleButton, so it can be grabbed
-            // without looking like a second button.
-            var gripHeight = ImGui.GetFrameHeight();
-            var gripSize = new Vector2(14f * scale, gripHeight);
-            ImGui.InvisibleButton("##drag", gripSize);
-            var gripMin = ImGui.GetItemRectMin();
-            var gripMax = ImGui.GetItemRectMax();
-            var gripCenterX = (gripMin.X + gripMax.X) * 0.5f;
-            var drawList = ImGui.GetWindowDrawList();
-            var gripColor = ImGui.GetColorU32(new Vector4(0.75f, 0.75f, 0.80f, 0.9f));
-            for (var dot = 0; dot < 3; dot++)
+            ImGui.Separator();
+
+            foreach (var entry in entries)
             {
-                var dotY = gripMin.Y + (gripHeight * (dot + 1) / 4f);
-                drawList.AddCircleFilled(new Vector2(gripCenterX, dotY), 1.6f * scale, gripColor);
+                var isDone = done.Contains(entry.Id);
+                if (ImGui.Checkbox($"##{entry.Id}", ref isDone))
+                {
+                    if (isDone)
+                    {
+                        if (!done.Contains(entry.Id))
+                        {
+                            done.Add(entry.Id);
+                        }
+                    }
+                    else
+                    {
+                        done.Remove(entry.Id);
+                    }
+
+                    this.Settings.DoneBonuses = done;
+                    this.bonusSaveAt = Now() + 0.5d;
+                    this.log?.Info($"bonus {entry.Id} -> {(isDone ? "done" : "open")}");
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetTooltip($"{entry.Zone} / {entry.Source}");
+                }
+
+                ImGui.SameLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, isDone ? Grey : White);
+                ImGui.TextUnformatted(entry.Bonus);
+                ImGui.PopStyleColor();
+
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetTooltip($"{entry.Zone} / {entry.Source}");
+                }
             }
 
-            if (ImGui.IsItemHovered())
+            if (ImGui.SmallButton("сброс акта"))
             {
-                ImGui.SetTooltip("потяни, чтобы перетащить");
+                done.RemoveAll(id => entries.Any(e => e.Id == id));
+                this.Settings.DoneBonuses = done;
+                this.bonusSaveAt = Now() + 0.5d;
             }
 
-            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            ImGui.SetWindowFontScale(1f);
+            ImGui.End();
+            ImGui.PopStyleVar(2);
+
+            if (this.bonusSaveAt > 0d && Now() >= this.bonusSaveAt)
             {
-                this.Settings.ButtonPosition += ImGui.GetIO().MouseDelta;
+                this.bonusSaveAt = 0d;
+                this.SaveSettings();
             }
+        }
 
-            ImGui.SameLine();
+        /// <summary>Puts the regex button at the top-right corner of the current window.</summary>
+        private void DrawRegexButtonRight()
+        {
+            const string label = "regex";
+            var textWidth = ImGui.CalcTextSize(label).X;
+            var buttonWidth = textWidth + (ImGui.GetStyle().FramePadding.X * 2f);
+            var target = ImGui.GetWindowWidth() - buttonWidth - ImGui.GetStyle().WindowPadding.X;
+
+            ImGui.SameLine(Math.Max(target, ImGui.GetCursorPosX() + 8f));
 
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.16f, 0.20f, 0.30f, 1f));
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.24f, 0.30f, 0.44f, 1f));
             ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.30f, 0.38f, 0.55f, 1f));
-            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.95f, 0.92f, 0.75f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.Text, Gold);
 
-            if (ImGui.Button("  regex  "))
-            {
-                var built = RegexBuilder.BuildDetailed(this.Settings.Vendor ?? new VendorSettings());
-                var regex = built.Regex;
-                this.lastRegex = regex;
-                this.dropped = built.Dropped;
-                ImGui.SetClipboardText(regex);
-                this.pasteText = regex;
-                this.pasteStage = 1;
-                this.pasteAt = Now() + 0.10d;
-                this.log?.Info($"button: regex='{regex}' ({regex.Length} chars)");
-            }
-
+            var clicked = ImGui.Button(label);
             ImGui.PopStyleColor(4);
 
             if (ImGui.IsItemHovered())
@@ -397,16 +447,23 @@ namespace VendorRegex
                 ImGui.SetTooltip(this.lastRegex.Length > 0 ? this.lastRegex : "пусто: проверь настройки");
             }
 
-            // Background drag too, as long as no item is being clicked.
-            if (ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() &&
-                ImGui.IsMouseDragging(ImGuiMouseButton.Left) && !ImGui.IsAnyItemActive())
+            if (clicked)
             {
-                this.Settings.ButtonPosition += ImGui.GetIO().MouseDelta;
+                this.TriggerRegex();
             }
+        }
 
-            ImGui.SetWindowFontScale(1f);
-            ImGui.End();
-            ImGui.PopStyleVar();
+        private void TriggerRegex()
+        {
+            var built = RegexBuilder.BuildDetailed(this.Settings.Vendor ?? new VendorSettings());
+            var regex = built.Regex;
+            this.lastRegex = regex;
+            this.dropped = built.Dropped;
+            ImGui.SetClipboardText(regex);
+            this.pasteText = regex;
+            this.pasteStage = 1;
+            this.pasteAt = Now() + 0.10d;
+            this.log?.Info($"button: regex='{regex}' ({regex.Length} chars)");
         }
 
         private void TickPendingPaste()
@@ -448,130 +505,6 @@ namespace VendorRegex
             this.pasteStage = 0;
         }
 
-        private void PlaceButtonOnce()
-        {
-            var display = ImGui.GetIO().DisplaySize;
-            if (display.X < 200f || display.Y < 200f)
-            {
-                return;
-            }
-
-            // Placement schema 2: left edge, vertically centred, away from the game's bottom UI.
-            if (this.Settings.PlacementVersion >= 2)
-            {
-                return;
-            }
-
-            this.Settings.ButtonPosition = new Vector2(display.X * 0.015f, display.Y * 0.45f);
-            this.Settings.PlacementVersion = 2;
-            this.Settings.PositionsInitialized = true;
-            this.log?.Info($"button placed at ({this.Settings.ButtonPosition.X:F0},{this.Settings.ButtonPosition.Y:F0}) display=({display.X:F0}x{display.Y:F0})");
-        }
-
-        /// <summary>
-        ///     Act bonus checklist. The act follows the current area automatically; the list shows the
-        ///     bonus, its zone and the boss/task that grants it.
-        /// </summary>
-        private void DrawBonuses()
-        {
-            if (!this.Settings.ShowBonuses)
-            {
-                return;
-            }
-
-            var act = this.DetectAct();
-            var entries = BonusTable.ForAct(act);
-            if (entries.Count == 0)
-            {
-                return;
-            }
-
-            var done = this.Settings.DoneBonuses ??= new List<string>();
-
-            if (!this.Settings.BonusPlaced)
-            {
-                var display = ImGui.GetIO().DisplaySize;
-                if (display.X > 200f && display.Y > 200f)
-                {
-                    this.Settings.BonusPosition = new Vector2(display.X * 0.015f, display.Y * 0.45f + 60f);
-                    this.Settings.BonusPlaced = true;
-                }
-            }
-
-            ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.FirstUseEver);
-            ImGui.SetNextWindowSizeConstraints(new Vector2(470f, 0f), new Vector2(1100f, 1400f));
-            ImGui.SetNextWindowBgAlpha(0.92f);
-
-            var flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse;
-
-            if (!ImGui.Begin($"Бонусы · {BonusTable.ActName(act)}###vendorregex_bonuses", flags))
-            {
-                ImGui.End();
-                return;
-            }
-
-            var doneInAct = entries.Count(e => done.Contains(e.Id));
-            var totalDone = BonusTable.All.Count(e => done.Contains(e.Id));
-
-            ImGui.TextColored(new Vector4(0.95f, 0.92f, 0.75f, 1f), $"{BonusTable.ActName(act)}: {doneInAct}/{entries.Count}");
-            ImGui.SameLine();
-            ImGui.TextDisabled($"всего {totalDone}/{BonusTable.All.Count}");
-
-            if (ImGui.SmallButton("сброс акта"))
-            {
-                done.RemoveAll(id => entries.Any(e => e.Id == id));
-                this.Settings.DoneBonuses = done;
-                this.bonusSaveAt = Now() + 0.5d;
-            }
-
-            ImGui.Separator();
-
-            foreach (var entry in entries)
-            {
-                var isDone = done.Contains(entry.Id);
-                if (ImGui.Checkbox($"##{entry.Id}", ref isDone))
-                {
-                    if (isDone)
-                    {
-                        if (!done.Contains(entry.Id))
-                        {
-                            done.Add(entry.Id);
-                        }
-                    }
-                    else
-                    {
-                        done.Remove(entry.Id);
-                    }
-
-                    this.Settings.DoneBonuses = done;
-                    this.bonusSaveAt = Now() + 0.5d;
-                    this.log?.Info($"bonus {entry.Id} -> {(isDone ? "done" : "open")}");
-                }
-
-                ImGui.SameLine();
-
-                ImGui.PushStyleColor(ImGuiCol.Text, isDone
-                    ? new Vector4(0.55f, 0.55f, 0.60f, 1f)
-                    : new Vector4(0.92f, 0.92f, 0.92f, 1f));
-                ImGui.TextUnformatted(entry.Bonus);
-                ImGui.PopStyleColor();
-
-                ImGui.SameLine();
-                ImGui.TextDisabled($"— {entry.Zone} · {entry.Source}");
-            }
-
-            ImGui.Separator();
-            ImGui.TextDisabled("галочки сохраняются; акт берётся из текущей локации");
-
-            ImGui.End();
-
-            if (this.bonusSaveAt > 0d && Now() >= this.bonusSaveAt)
-            {
-                this.bonusSaveAt = 0d;
-                this.SaveSettings();
-            }
-        }
-
         /// <summary>Detects the act from the current area, keeping the last known value on failure.</summary>
         private int DetectAct()
         {
@@ -585,7 +518,7 @@ namespace VendorRegex
 
                 var id = details.Id ?? string.Empty;
                 var act = details.Act;
-                int detected = 0;
+                var detected = 0;
 
                 if (act is >= 1 and <= 4)
                 {
