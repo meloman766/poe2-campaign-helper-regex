@@ -273,6 +273,16 @@ namespace RegexChecks
 
                 Console.WriteLine($"  total detected: {detected.Count}");
             }
+            // ---- deaths ----
+            Console.WriteLine("deaths:");
+            Check(DeathTracker.TryParseSlain("2026/12/02 18:38:51 892093 3ef23348 [INFO Client 9664] : start_testa has been slain.", out var slain) && slain == "start_testa",
+                "slain line not parsed");
+            Check(!DeathTracker.TryParseSlain("just a line", out _), "random line parsed as death");
+
+            Check(DeathTracker.TryParseDeathsReply("You have died 3 times.", out var d1) && d1 == 3, "/deaths reply 'died N times' not parsed");
+            Check(DeathTracker.TryParseDeathsReply("Deaths: 12", out var d2) && d2 == 12, "/deaths reply 'Deaths: N' not parsed");
+            Check(DeathTracker.TryParseDeathsReply("Your deaths: 46", out var d3) && d3 == 46, "/deaths reply 'N deaths' not parsed");
+            Check(!DeathTracker.TryParseDeathsReply("Generating level 5 area \"G1_11\"", out _), "area line parsed as deaths");
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
         }

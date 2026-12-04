@@ -59,6 +59,9 @@ namespace CampaignHelperRegex
         /// <summary>Gets or sets a value indicating whether the bonus window was placed already.</summary>
         public bool BonusPlaced = false;
 
+        /// <summary>Gets the death counter per character name.</summary>
+        public Dictionary<string, int> Deaths = new();
+
         /// <summary>Gets or sets the ids of collected bonuses.</summary>
         public List<string> DoneBonuses = new();
 

@@ -25,6 +25,26 @@ namespace CampaignHelperRegex
 
         private const ushort VkControl = 0x11;
         private const ushort VkF = 0x46;
+        private const ushort VkReturn = 0x0D;
+
+        /// <summary>Sends Enter, used to open the chat and to submit a command.</summary>
+        public static bool SendEnter()
+        {
+            try
+            {
+                var size = Marshal.SizeOf<INPUT>();
+                var inputs = new INPUT[2];
+                inputs[0].type = InputKeyboard;
+                inputs[0].Data.Keyboard = new KEYBDINPUT { wVk = VkReturn, dwFlags = 0 };
+                inputs[1].type = InputKeyboard;
+                inputs[1].Data.Keyboard = new KEYBDINPUT { wVk = VkReturn, dwFlags = KeyEventKeyUp };
+                return SendInput(2, inputs, size) == 2;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         /// <summary>
         ///     Sends Ctrl+F, which is the game's own shortcut for focusing the search field

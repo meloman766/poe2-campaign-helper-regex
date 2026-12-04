@@ -28,7 +28,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "3.0.0";
+        private const string PluginVersion = "3.1.0";
 
         private DiagnosticLog? log;
 
@@ -42,6 +42,9 @@ namespace CampaignHelperRegex
         private ClientLogTail? logTail;
         private string currentAreaId = string.Empty;
         private string characterName = string.Empty;
+        private double chatAt;
+        private string chatCommand = string.Empty;
+        private double deathsReplyUntil;
         private int lastAct = 1;
         private double bonusSaveAt;
 
@@ -115,6 +118,8 @@ namespace CampaignHelperRegex
             }
 
             this.PumpLog();
+            this.ScheduleDeathsQuery();
+            this.TickChatCommand();
             this.TickPendingPaste();
             this.DrawWindow();
         }
@@ -364,6 +369,16 @@ namespace CampaignHelperRegex
 
             this.Settings.BonusPosition = ImGui.GetWindowPos();
             ImGui.SetWindowFontScale(scale);
+
+            var deathsSaved = this.Settings.Deaths ??= new Dictionary<string, int>();
+            deathsSaved.TryGetValue(this.characterName ?? string.Empty, out var deathCount);
+            var deathsLabel = $"смерти: {deathCount}";
+            var deathsSize = ImGui.CalcTextSize(deathsLabel);
+            var titleBarHeight = ImGui.GetFontSize() + ImGui.GetStyle().FramePadding.Y * 2f;
+            var deathsPos = new Vector2(
+                ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - deathsSize.X - ImGui.GetStyle().WindowPadding.X,
+                ImGui.GetWindowPos().Y + ((titleBarHeight - deathsSize.Y) * 0.5f));
+            ImGui.GetWindowDrawList().AddText(deathsPos, ImGui.GetColorU32(Gold), deathsLabel);
 
             if (!this.Settings.BonusPlaced)
             {
@@ -725,9 +740,33 @@ namespace CampaignHelperRegex
                     continue;
                 }
 
+                if (DeathTracker.TryParseSlain(line, out var slainName))
+                {
+                    this.characterName = slainName;
+                    var deaths = this.Settings.Deaths ??= new Dictionary<string, int>();
+                    deaths.TryGetValue(slainName, out var current);
+                    deaths[slainName] = current + 1;
+                    changed = true;
+                    this.log?.Info($"death {slainName} -> {deaths[slainName]}");
+                    continue;
+                }
+
                 if (BonusAutoRules.TryParseCharacter(line, out var name))
                 {
                     this.characterName = name;
+                }
+
+                if (this.deathsReplyUntil > Now() && DeathTracker.TryParseDeathsReply(line, out var reported))
+                {
+                    var deaths = this.Settings.Deaths ??= new Dictionary<string, int>();
+                    if (!string.IsNullOrEmpty(this.characterName))
+                    {
+                        deaths[this.characterName] = reported;
+                        changed = true;
+                        this.log?.Info($"deaths baseline {this.characterName} -> {reported} (/deaths)");
+                    }
+
+                    this.deathsReplyUntil = 0d;
                 }
 
                 var bonusId = BonusAutoRules.Match(line, this.currentAreaId);
@@ -746,6 +785,51 @@ namespace CampaignHelperRegex
                 this.Settings.DoneBonuses = done;
                 this.bonusSaveAt = Now() + 0.5d;
             }
+        }
+
+        /// <summary>Asks the game for the death total once, when the character has no saved baseline.</summary>
+        private void ScheduleDeathsQuery()
+        {
+            if (this.chatAt > 0d || this.deathsReplyUntil > Now())
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(this.characterName) || !this.Settings.AutoTrack)
+            {
+                return;
+            }
+
+            var deaths = this.Settings.Deaths ??= new Dictionary<string, int>();
+            if (deaths.ContainsKey(this.characterName))
+            {
+                return;
+            }
+
+            // A new character for the plugin: learn the total from the game itself.
+            this.chatCommand = "/deaths";
+            this.chatAt = Now() + 2.0d;
+            this.log?.Info($"deaths: no baseline for '{this.characterName}', asking via /deaths");
+        }
+
+        /// <summary>Sends the queued chat command and opens a short window for the reply.</summary>
+        private void TickChatCommand()
+        {
+            if (this.chatAt <= 0d || string.IsNullOrEmpty(this.chatCommand) || Now() < this.chatAt)
+            {
+                return;
+            }
+
+            var command = this.chatCommand;
+            this.chatAt = 0d;
+            this.chatCommand = string.Empty;
+
+            KeyboardInput.FocusWindow(KeyboardInput.MainWindowOf(Core.Process.Pid));
+            KeyboardInput.SendEnter();      // open chat
+            KeyboardInput.TypeText(command);
+            KeyboardInput.SendEnter();      // submit
+            this.deathsReplyUntil = Now() + 6.0d;
+            this.log?.Info($"chat: sent '{command}'");
         }
 
         private static double Now() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
