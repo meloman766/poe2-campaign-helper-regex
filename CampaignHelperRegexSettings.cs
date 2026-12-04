@@ -1,15 +1,15 @@
-// <copyright file="VendorRegexSettings.cs" company="None">
+// <copyright file="CampaignHelperRegexSettings.cs" company="None">
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
-namespace VendorRegex
+namespace CampaignHelperRegex
 {
     using System.Collections.Generic;
     using System.Numerics;
     using GameHelper.Plugin;
 
     /// <summary>Plugin settings: the visible button plus the whole vendor regex configuration.</summary>
-    public sealed class VendorRegexSettings : IPSettings
+    public sealed class CampaignHelperRegexSettings : IPSettings
     {
         /// <summary>Gets or sets a value indicating whether the button is drawn in game.</summary>
         public bool ShowButton = true;

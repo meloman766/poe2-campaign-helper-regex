@@ -2,7 +2,7 @@
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
-namespace VendorRegex
+namespace CampaignHelperRegex
 {
     using System;
     using System.Collections.Concurrent;
@@ -41,7 +41,7 @@ namespace VendorRegex
             }
 
             this.running = true;
-            this.thread = new Thread(this.Run) { IsBackground = true, Name = "VendorRegexLogTail" };
+            this.thread = new Thread(this.Run) { IsBackground = true, Name = "CampaignHelperRegexLogTail" };
             this.thread.Start();
         }
 

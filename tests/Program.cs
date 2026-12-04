@@ -3,7 +3,7 @@ namespace RegexChecks
 {
     using System;
     using System.Linq;
-    using VendorRegex;
+    using CampaignHelperRegex;
 
     internal static class Program
     {

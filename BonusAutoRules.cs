@@ -2,7 +2,7 @@
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
-namespace VendorRegex
+namespace CampaignHelperRegex
 {
     using System;
     using System.Collections.Generic;

@@ -2,7 +2,7 @@
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
-namespace VendorRegex
+namespace CampaignHelperRegex
 {
     using System;
     using System.Globalization;
@@ -34,7 +34,7 @@ namespace VendorRegex
         public string Directory => this.directory;
 
         /// <summary>Gets the path of the active log file.</summary>
-        public string CurrentFile => Path.Join(this.directory, "vendorregex.log");
+        public string CurrentFile => Path.Join(this.directory, "campaignhelperregex.log");
 
         /// <summary>Writes an informational line.</summary>
         public void Info(string message) => this.Write("INFO", message, null);
@@ -58,8 +58,8 @@ namespace VendorRegex
 
                 for (var i = MaxFiles - 1; i >= 1; i--)
                 {
-                    var from = Path.Join(this.directory, $"vendorregex.{i}.log");
-                    var to = Path.Join(this.directory, $"vendorregex.{i + 1}.log");
+                    var from = Path.Join(this.directory, $"campaignhelperregex.{i}.log");
+                    var to = Path.Join(this.directory, $"campaignhelperregex.{i + 1}.log");
                     if (i == MaxFiles - 1 && File.Exists(to))
                     {
                         File.Delete(to);
@@ -71,7 +71,7 @@ namespace VendorRegex
                     }
                 }
 
-                File.Move(current, Path.Join(this.directory, "vendorregex.1.log"), true);
+                File.Move(current, Path.Join(this.directory, "campaignhelperregex.1.log"), true);
             }
             catch
             {

@@ -1,8 +1,8 @@
-// <copyright file="VendorRegexCore.cs" company="None">
+// <copyright file="CampaignHelperRegexCore.cs" company="None">
 // Copyright (c) None. All rights reserved.
 // </copyright>
 
-namespace VendorRegex
+namespace CampaignHelperRegex
 {
     using System;
     using System.Collections.Generic;
@@ -20,7 +20,7 @@ namespace VendorRegex
     ///     One window: the act bonus checklist with the regex button in its top-right corner.
     ///     Rows show only the bonus; the zone and the boss/task appear in a tooltip on hover.
     /// </summary>
-    public sealed class VendorRegexCore : PCore<VendorRegexSettings>
+    public sealed class CampaignHelperRegexCore : PCore<CampaignHelperRegexSettings>
     {
         private static readonly Vector4 Gold = new(0.95f, 0.92f, 0.75f, 1f);
         private static readonly Vector4 Grey = new(0.55f, 0.55f, 0.60f, 1f);
@@ -28,7 +28,7 @@ namespace VendorRegex
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "2.9.1";
+        private const string PluginVersion = "3.0.0";
 
         private DiagnosticLog? log;
 
@@ -48,7 +48,7 @@ namespace VendorRegex
         private string SettingsPath => Path.Join(this.DllDirectory, "config", "settings.json");
 
         /// <inheritdoc/>
-        public override string GetDescription() => "Вендорский regex и бонусы акта в одном окне.";
+        public override string GetDescription() => "Вендорский regex + бонусы актов 1-4 (только 4 акта) в одном окне.";
 
         /// <inheritdoc/>
         public override void OnEnable(bool isGameOpened)
@@ -57,7 +57,7 @@ namespace VendorRegex
             {
                 if (File.Exists(this.SettingsPath))
                 {
-                    var loaded = JsonConvert.DeserializeObject<VendorRegexSettings>(File.ReadAllText(this.SettingsPath));
+                    var loaded = JsonConvert.DeserializeObject<CampaignHelperRegexSettings>(File.ReadAllText(this.SettingsPath));
                     if (loaded != null)
                     {
                         this.Settings = loaded;
@@ -66,8 +66,8 @@ namespace VendorRegex
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[VendorRegex] settings load failed: {ex.Message}");
-                this.Settings = new VendorRegexSettings();
+                Console.WriteLine($"[CampaignHelperRegex] settings load failed: {ex.Message}");
+                this.Settings = new CampaignHelperRegexSettings();
             }
 
             this.Settings.Vendor ??= new VendorSettings();
@@ -102,7 +102,7 @@ namespace VendorRegex
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[VendorRegex] settings save failed: {ex.Message}");
+                Console.WriteLine($"[CampaignHelperRegex] settings save failed: {ex.Message}");
             }
         }
 
@@ -355,7 +355,7 @@ namespace VendorRegex
 
             var flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize;
 
-            if (!ImGui.Begin($"Бонусы - {BonusTable.ActName(act)}###vendorregex_window", flags))
+            if (!ImGui.Begin($"Бонусы - {BonusTable.ActName(act)}###campaignhelperregex_window", flags))
             {
                 ImGui.End();
                 ImGui.PopStyleVar(2);
