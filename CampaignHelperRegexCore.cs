@@ -28,7 +28,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
 
-        private const string PluginVersion = "3.2.0";
+        private const string PluginVersion = "3.3.0";
 
         private DiagnosticLog? log;
 
@@ -654,11 +654,97 @@ namespace CampaignHelperRegex
                 return;
             }
 
+            this.PrimeFromLogHistory(path);
+
             this.logTail = new ClientLogTail(path);
             this.logTail.Start();
-            this.log?.Info($"auto track: reading '{path}' running={this.logTail.Running}");
+            this.log?.Info($"auto track: reading '{path}' running={this.logTail.Running} character='{this.characterName}'");
         }
 
+        /// <summary>
+        ///     Reads the tail of an existing log once: remembers the current character and rebuilds the
+        ///     death counters from "has been slain" lines, so a fresh install shows real numbers without
+        ///     asking the game anything.
+        /// </summary>
+        private void PrimeFromLogHistory(string path)
+        {
+            try
+            {
+                var started = Stopwatch.GetTimestamp();
+                var ring = new Queue<string>(200000);
+                // Only the tail matters, and the log can be over a gigabyte.
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    var from = Math.Max(0L, stream.Length - (32L * 1024 * 1024));
+                    stream.Seek(from, SeekOrigin.Begin);
+                    using var reader = new StreamReader(stream);
+                    if (from > 0)
+                    {
+                        reader.ReadLine(); // skip the partial first line
+                    }
+
+                    while (reader.ReadLine() is { } line)
+                    {
+                        ring.Enqueue(line);
+                        if (ring.Count > 200000)
+                        {
+                            ring.Dequeue();
+                        }
+                    }
+                }
+
+                var deaths = this.Settings.Deaths ??= new Dictionary<string, int>();
+                var seen = new Dictionary<string, int>();
+                string? lastCharacter = null;
+                var area = string.Empty;
+
+                foreach (var line in ring)
+                {
+                    if (BonusAutoRules.TryParseArea(line, out var areaId))
+                    {
+                        area = areaId;
+                        continue;
+                    }
+
+                    if (DeathTracker.TryParseSlain(line, out var slain))
+                    {
+                        seen.TryGetValue(slain, out var count);
+                        seen[slain] = count + 1;
+                        lastCharacter = slain;
+                        continue;
+                    }
+
+                    if (BonusAutoRules.TryParseCharacter(line, out var rewardOwner))
+                    {
+                        lastCharacter = rewardOwner;
+                    }
+                }
+
+                foreach (var pair in seen)
+                {
+                    if (!deaths.TryGetValue(pair.Key, out var saved) || pair.Value > saved)
+                    {
+                        deaths[pair.Key] = pair.Value;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(lastCharacter))
+                {
+                    this.characterName = lastCharacter;
+                }
+
+                this.currentAreaId = area;
+                this.SaveSettings();
+
+                var took = (Stopwatch.GetTimestamp() - started) / (double)Stopwatch.Frequency;
+                this.log?.Info($"history: {ring.Count} lines in {took:F1}s, character='{this.characterName}', " +
+                               $"deaths={string.Join(", ", deaths.Select(kv => $"{kv.Key}={kv.Value}"))}");
+            }
+            catch (Exception ex)
+            {
+                this.log?.Info($"history read failed: {ex.Message}");
+            }
+        }
         /// <summary>Finds Client.txt next to the game executable, or the configured override.</summary>
         private string ResolveLogPath()
         {
@@ -768,7 +854,7 @@ namespace CampaignHelperRegex
                     this.characterName = name;
                 }
 
-                if (this.deathsReplyUntil > Now() && DeathTracker.TryParseDeathsReply(line, out var reported))
+                if (DeathTracker.TryParseDeathsReply(line, out var reported) && reported > 0)
                 {
                     var deaths = this.Settings.Deaths ??= new Dictionary<string, int>();
                     if (!string.IsNullOrEmpty(this.characterName))
