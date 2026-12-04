@@ -4,6 +4,16 @@
 
 > Только акты 1–4. Интерлюдии и эндгейм не отслеживаются.
 
+## Что нужно
+
+Плагин не самостоятельный: он работает внутри оверлея [GameHelper](https://github.com/MordWraith/Gamehelper) — там же лежат остальные плагины и список включения.
+
+## Скриншоты
+
+![Окно](docs/screenshots/window.png)
+
+![Настройки](docs/screenshots/settings.png)
+
 ## Установка
 
 Скопировать папку `CampaignHelperRegex` в:
