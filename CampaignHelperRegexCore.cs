@@ -13,6 +13,7 @@ namespace CampaignHelperRegex
     using GameHelper;
     using GameHelper.Plugin;
     using GameHelper.RemoteEnums;
+    using GameHelper.RemoteObjects.Components;
     using ImGuiNET;
     using Newtonsoft.Json;
 
@@ -27,8 +28,9 @@ namespace CampaignHelperRegex
         private static readonly Vector4 White = new(0.92f, 0.92f, 0.92f, 1f);
         private static readonly Vector4 Red = new(1f, 0.42f, 0.38f, 1f);
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
+        private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.3.0";
+        private const string PluginVersion = "3.4.0";
 
         private DiagnosticLog? log;
 
@@ -368,6 +370,10 @@ namespace CampaignHelperRegex
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, 3f));
 
             var flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize;
+            if (this.Settings.Pinned)
+            {
+                flags |= ImGuiWindowFlags.NoMove;
+            }
 
             if (!ImGui.Begin($"Бонусы - {BonusTable.ActName(act)}###campaignhelperregex_window", flags))
             {
@@ -379,6 +385,7 @@ namespace CampaignHelperRegex
             this.Settings.BonusPosition = ImGui.GetWindowPos();
             ImGui.SetWindowFontScale(scale);
 
+            var (charLevel, areaLevel) = this.ReadLevels();
             var deathsSaved = this.Settings.Deaths ??= new Dictionary<string, int>();
             deathsSaved.TryGetValue(this.characterName ?? string.Empty, out var deathCount);
 
@@ -394,6 +401,7 @@ namespace CampaignHelperRegex
             ImGui.SameLine();
             ImGui.TextDisabled($"всего {totalDone}/{BonusTable.All.Count}");
 
+            this.DrawLevelAndPin(charLevel, areaLevel);
             this.DrawHeaderRight(deathCount);
 
             this.frameCounter++;
@@ -405,6 +413,11 @@ namespace CampaignHelperRegex
             }
 
             ImGui.Separator();
+
+            if (this.Settings.Pinned)
+            {
+                ImGui.BeginDisabled();
+            }
 
             foreach (var entry in entries)
             {
@@ -477,6 +490,11 @@ namespace CampaignHelperRegex
                 }
             }
 
+            if (this.Settings.Pinned)
+            {
+                ImGui.EndDisabled();
+            }
+
             if (ImGui.SmallButton("сброс акта"))
             {
                 done.RemoveAll(id => entries.Any(e => e.Id == id));
@@ -495,6 +513,85 @@ namespace CampaignHelperRegex
             }
         }
 
+        /// <summary>Reads the character level and the current area level.</summary>
+        private (int Character, int Area) ReadLevels()
+        {
+            try
+            {
+                var area = Core.States.InGameStateObject.CurrentAreaInstance;
+                var areaLevel = area.CurrentAreaLevel;
+                var player = area.Player;
+                if (player != null && player.TryGetComponent<Player>(out var component) && component != null)
+                {
+                    return (component.Level, areaLevel);
+                }
+
+                return (0, areaLevel);
+            }
+            catch
+            {
+                return (0, 0);
+            }
+        }
+
+        /// <summary>
+        ///     Level row: the character level with the area difference in brackets. The bracket value is
+        ///     green down to -3, orange at -4 and red from -5. The pin button sits at the far right.
+        /// </summary>
+        private void DrawLevelAndPin(int characterLevel, int areaLevel)
+        {
+            var style = ImGui.GetStyle();
+            var rightEdge = ImGui.GetWindowWidth() - style.WindowPadding.X;
+            const float pinSize = 18f;
+            const float gap = 8f;
+
+            var hasLevels = characterLevel > 0 && areaLevel > 0;
+            var delta = areaLevel - characterLevel;
+            var prefix = hasLevels ? $"Уровень: {characterLevel} " : "Уровень: ? ";
+            var bracket = hasLevels ? $"({delta:+0;-0;0})" : string.Empty;
+            var bracketColor = delta >= -3 ? Green : delta == -4 ? Orange : Red;
+            var textWidth = ImGui.CalcTextSize(prefix).X + (bracket.Length > 0 ? ImGui.CalcTextSize(bracket).X : 0f);
+
+            ImGui.SetCursorPosX(Math.Max(rightEdge - textWidth - gap - pinSize, ImGui.GetStyle().WindowPadding.X));
+
+            ImGui.TextUnformatted(prefix);
+            if (bracket.Length > 0)
+            {
+                ImGui.SameLine(0f, 0f);
+                ImGui.PushStyleColor(ImGuiCol.Text, bracketColor);
+                ImGui.TextUnformatted(bracket);
+                ImGui.PopStyleColor();
+            }
+
+            ImGui.SameLine();
+
+            var pinned = this.Settings.Pinned;
+            ImGui.PushStyleColor(ImGuiCol.Button, pinned ? new Vector4(0.30f, 0.38f, 0.55f, 1f) : new Vector4(0.16f, 0.20f, 0.30f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.26f, 0.32f, 0.46f, 1f));
+            var clicked = ImGui.Button("##pin", new Vector2(pinSize, pinSize));
+            ImGui.PopStyleColor(2);
+
+            var min = ImGui.GetItemRectMin();
+            var max = ImGui.GetItemRectMax();
+            var center = new Vector2((min.X + max.X) * 0.5f, min.Y + ((max.Y - min.Y) * 0.38f));
+            var drawList = ImGui.GetWindowDrawList();
+            var pinColor = ImGui.GetColorU32(pinned ? new Vector4(1f, 0.86f, 0.45f, 1f) : Gold);
+            drawList.AddCircleFilled(center, 3.2f, pinColor);
+            drawList.AddLine(center + new Vector2(0f, 3f), center + new Vector2(0f, 7f), pinColor, 1.6f);
+            drawList.AddLine(center + new Vector2(-2.2f, 4.6f), center + new Vector2(2.2f, 4.6f), pinColor, 1.4f);
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(pinned ? "открепить окно" : "закрепить: останутся активны только прищепка и regex");
+            }
+
+            if (clicked)
+            {
+                this.Settings.Pinned = !this.Settings.Pinned;
+                this.SaveSettings();
+                this.log?.Info($"pinned={this.Settings.Pinned}");
+            }
+        }
         /// <summary>Right side of the header: the death counter and the regex button.</summary>
         private void DrawHeaderRight(int deathCount)
         {
@@ -506,7 +603,7 @@ namespace CampaignHelperRegex
             var rightEdge = ImGui.GetWindowWidth() - style.WindowPadding.X;
             var startX = rightEdge - buttonWidth - gap - deathsWidth;
 
-            ImGui.SameLine(Math.Max(startX, ImGui.GetCursorPosX() + 8f));
+            ImGui.SetCursorPosX(Math.Max(startX, style.WindowPadding.X));
 
             ImGui.PushStyleColor(ImGuiCol.Text, Gold);
             ImGui.TextUnformatted(deathsLabel);

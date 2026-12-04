@@ -59,6 +59,9 @@ namespace CampaignHelperRegex
         /// <summary>Gets or sets a value indicating whether the bonus window was placed already.</summary>
         public bool BonusPlaced = false;
 
+        /// <summary>Gets or sets a value indicating whether the window is pinned (only pin and regex stay usable).</summary>
+        public bool Pinned;
+
         /// <summary>Gets the death counter per character name.</summary>
         public Dictionary<string, int> Deaths = new();
 
