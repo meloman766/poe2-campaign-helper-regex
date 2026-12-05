@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.5.1";
+        private const string PluginVersion = "3.6.0";
 
         private DiagnosticLog? log;
 
@@ -47,6 +47,7 @@ namespace CampaignHelperRegex
         private double chatAt;
         private string chatCommand = string.Empty;
         private double deathsReplyUntil;
+        private Vector2 mainWindowSize = new(300f, 200f);
         private int lastAct = 1;
         private double bonusSaveAt;
 
@@ -503,9 +504,15 @@ namespace CampaignHelperRegex
             }
 
             this.Settings.BonusPosition = ImGui.GetWindowPos();
+            this.mainWindowSize = ImGui.GetWindowSize();
             ImGui.SetWindowFontScale(1f);
             ImGui.End();
             ImGui.PopStyleVar(2);
+
+            if (this.lastAct == 4)
+            {
+                this.DrawIslands();
+            }
 
             if (this.bonusSaveAt > 0d && Now() >= this.bonusSaveAt)
             {
@@ -720,6 +727,103 @@ namespace CampaignHelperRegex
             this.pasteStage = 0;
         }
 
+        /// <summary>Marks the Act 4 island that the given area id belongs to.</summary>
+        private void MarkIslandVisit(string areaId)
+        {
+            var island = IslandTable.Match(areaId);
+            if (island == null)
+            {
+                return;
+            }
+
+            var visited = this.Settings.DoneIslands ??= new List<string>();
+            if (visited.Contains(island.Id))
+            {
+                return;
+            }
+
+            visited.Add(island.Id);
+            this.Settings.DoneIslands = visited;
+            this.bonusSaveAt = Now() + 0.5d;
+            this.log?.Info($"island {island.Id} ({island.Name}) visited, area '{areaId}'");
+        }
+
+        /// <summary>
+        ///     Act 4 sailing list, attached to the right edge of the main window so both move together.
+        /// </summary>
+        private void DrawIslands()
+        {
+            var visited = this.Settings.DoneIslands ??= new List<string>();
+            var gap = 6f;
+            var position = new Vector2(
+                this.Settings.BonusPosition.X + this.mainWindowSize.X + gap,
+                this.Settings.BonusPosition.Y);
+
+            ImGui.SetNextWindowPos(position, ImGuiCond.Always);
+            ImGui.SetNextWindowBgAlpha(0.92f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 6f));
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, 3f));
+
+            var flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize |
+                        ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize |
+                        ImGuiWindowFlags.NoSavedSettings;
+
+            if (!ImGui.Begin("###campaignhelperregex_islands", flags))
+            {
+                ImGui.End();
+                ImGui.PopStyleVar(2);
+                return;
+            }
+
+            ImGui.SetWindowFontScale(Math.Clamp(this.Settings.BonusFontScale, 0.6f, 1.2f));
+
+            var done = IslandTable.All.Count(i => visited.Contains(i.Id));
+            ImGui.TextColored(Gold, $"Острова {done}/{IslandTable.All.Count}");
+            ImGui.Separator();
+
+            if (this.Settings.Pinned)
+            {
+                ImGui.BeginDisabled();
+            }
+
+            foreach (var island in IslandTable.All)
+            {
+                var isDone = visited.Contains(island.Id);
+                if (ImGui.Checkbox($"##{island.Id}", ref isDone))
+                {
+                    if (isDone)
+                    {
+                        if (!visited.Contains(island.Id))
+                        {
+                            visited.Add(island.Id);
+                        }
+                    }
+                    else
+                    {
+                        visited.Remove(island.Id);
+                    }
+
+                    this.Settings.DoneIslands = visited;
+                    this.bonusSaveAt = Now() + 0.5d;
+                    this.log?.Info($"island {island.Id} -> {(isDone ? "visited" : "open")} (manual)");
+                }
+
+                ImGui.SameLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, isDone ? Grey : White);
+                ImGui.TextUnformatted(island.Name);
+                ImGui.PopStyleColor();
+            }
+
+            if (this.Settings.Pinned)
+            {
+                ImGui.EndDisabled();
+            }
+
+            ImGui.SetWindowFontScale(1f);
+            ImGui.End();
+            ImGui.PopStyleVar(2);
+        }
+
         /// <summary>Detects the act from the current area, keeping the last known value on failure.</summary>
         private int DetectAct()
         {
@@ -755,6 +859,8 @@ namespace CampaignHelperRegex
                 {
                     detected = 4;
                 }
+
+                this.MarkIslandVisit(id);
 
                 if (detected != 0 && detected != this.lastAct)
                 {

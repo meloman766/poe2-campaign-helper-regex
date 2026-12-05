@@ -283,6 +283,26 @@ namespace RegexChecks
             Check(DeathTracker.TryParseDeathsReply("Deaths: 12", out var d2) && d2 == 12, "/deaths reply 'Deaths: N' not parsed");
             Check(DeathTracker.TryParseDeathsReply("Your deaths: 46", out var d3) && d3 == 46, "/deaths reply 'N deaths' not parsed");
             Check(!DeathTracker.TryParseDeathsReply("Generating level 5 area \"G1_11\"", out _), "area line parsed as deaths");
+            // ---- act 4 islands ----
+            Console.WriteLine("islands:");
+            Check(IslandTable.All.Count == 8, $"expected 8 islands, got {IslandTable.All.Count}");
+            var islandIds = new System.Collections.Generic.HashSet<string>();
+            foreach (var island in IslandTable.All)
+            {
+                Check(islandIds.Add(island.Id), $"duplicate island id: {island.Id}");
+                Check(island.Areas.Length > 0, $"island without areas: {island.Id}");
+            }
+
+            Check(IslandTable.Match("G4_2_1")?.Name == "Kedge Bay", "Kedge Bay not mapped");
+            Check(IslandTable.Match("G4_3_1")?.Name == "Whakapanu Island", "Whakapanu not mapped");
+            Check(IslandTable.Match("G4_5_1")?.Name == "Abandoned Prison", "Abandoned Prison not mapped");
+            Check(IslandTable.Match("G4_7")?.Name == "Shrike Island", "Shrike Island not mapped");
+            Check(IslandTable.Match("G4_4_1")?.Name == "Eye of Hinekora", "Eye of Hinekora not mapped");
+            Check(IslandTable.Match("G4_1_1")?.Name == "Isle of Kin", "Isle of Kin not mapped");
+            Check(IslandTable.Match("G4_8b")?.Name == "Arastas", "Arastas not mapped");
+            Check(IslandTable.Match("G4_11_1a")?.Name == "Ngakanu", "Ngakanu not mapped");
+            Check(IslandTable.Match("G4_town") == null, "town must not count as an island");
+            Console.WriteLine($"  order                          -> {string.Join(", ", IslandTable.All.Select(i => i.Name))}");
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
         }
