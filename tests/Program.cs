@@ -181,7 +181,7 @@ namespace RegexChecks
             Console.WriteLine("bonus table:");
             var bonuses = BonusTable.All;
             Console.WriteLine($"  entries                        -> {bonuses.Count}");
-            Check(bonuses.Count == 20, $"expected 20 bonuses (acts 1-4), got {bonuses.Count}");
+            Check(bonuses.Count == 22, $"expected 22 bonuses (acts 1-4, three tattoo pillars), got {bonuses.Count}");
 
             var ids = new System.Collections.Generic.HashSet<string>();
             foreach (var entry in bonuses)
@@ -197,7 +197,7 @@ namespace RegexChecks
             Check(bonuses.Count(e => e.Act == 1) == 5, "act 1 should have 5 bonuses");
             Check(bonuses.Count(e => e.Act == 2) == 4, "act 2 should have 4 bonuses");
             Check(bonuses.Count(e => e.Act == 3) == 5, "act 3 should have 5 bonuses");
-            Check(bonuses.Count(e => e.Act == 4) == 6, "act 4 should have 6 bonuses");
+            Check(bonuses.Count(e => e.Act == 4) == 8, "act 4 should have 8 bonuses (incl. three tattoo pillars)");
 
             Check(BonusTable.ForAct(2).Count == 4, "ForAct(2) should return 4 entries");
             Check(BonusTable.ForAct(9).Count == 0, "ForAct(9) should be empty");
@@ -305,6 +305,9 @@ namespace RegexChecks
             Check(IslandTable.Match("G4_11_1a")?.Name == "Ngakanu", "Ngakanu not mapped");
             Check(IslandTable.Match("G4_town") == null, "town must not count as an island");
             Console.WriteLine($"  order                          -> {string.Join(", ", IslandTable.All.Select(i => i.Name))}");
+            Check(BonusAutoRules.Match(": x has received +5 to [Intelligence|Intelligence].", "G4_4_2") == "a4_tattoo_cold", "Int pillar not mapped");
+            Check(BonusAutoRules.Match(": x has received +5 to [Strength|Strength].", "G4_4_2") == "a4_tattoo_fire", "Str pillar not mapped");
+            Check(BonusAutoRules.Match(": x has received +5 to [Dexterity|Dexterity].", "G4_4_2") == "a4_tattoo_lightning", "Dex pillar not mapped");
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
         }
