@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.7.1";
+        private const string PluginVersion = "3.7.2";
 
         private DiagnosticLog? log;
 
@@ -366,7 +366,9 @@ namespace CampaignHelperRegex
             var scale = Math.Clamp(this.Settings.BonusFontScale, 0.6f, 1.2f);
 
             ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.FirstUseEver);
-            ImGui.SetNextWindowSizeConstraints(new Vector2(230f, 0f), new Vector2(1100f, 1500f));
+            // Fixed width: right-aligned header items are computed from the window width, and with
+            // AlwaysAutoResize the width grew by a pixel every frame.
+            ImGui.SetNextWindowSizeConstraints(new Vector2(320f, 0f), new Vector2(320f, 1500f));
             ImGui.SetNextWindowBgAlpha(0.92f);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 6f));
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, 3f));
@@ -807,6 +809,7 @@ namespace CampaignHelperRegex
                 this.Settings.BonusPosition.Y);
 
             ImGui.SetNextWindowPos(position, ImGuiCond.Always);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(190f, 0f), new Vector2(190f, 1500f));
             ImGui.SetNextWindowBgAlpha(0.92f);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 6f));
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, 3f));
