@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.7.0";
+        private const string PluginVersion = "3.7.1";
 
         private DiagnosticLog? log;
 
@@ -572,7 +572,11 @@ namespace CampaignHelperRegex
         /// <summary>Writes the settings when a debounce timer has elapsed.</summary>
         private void SaveIfPending()
         {
-            this.SaveIfPending();
+            if (this.bonusSaveAt > 0d && Now() >= this.bonusSaveAt)
+            {
+                this.bonusSaveAt = 0d;
+                this.SaveSettings();
+            }
         }
 
         /// <summary>Stores the window geometry and closes the window.</summary>
