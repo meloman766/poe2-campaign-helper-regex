@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.6.1";
+        private const string PluginVersion = "3.6.2";
 
         private DiagnosticLog? log;
 
@@ -48,6 +48,7 @@ namespace CampaignHelperRegex
         private string chatCommand = string.Empty;
         private double deathsReplyUntil;
         private Vector2 mainWindowSize = new(300f, 200f);
+        private string lastIslandAreaId = string.Empty;
         private int lastAct = 1;
         private double bonusSaveAt;
 
@@ -730,6 +731,15 @@ namespace CampaignHelperRegex
         /// <summary>Marks the Act 4 island that the given area id belongs to.</summary>
         private void MarkIslandVisit(string areaId)
         {
+            // Only on entering the area: while standing on the island the tick must stay as the
+            // player left it, otherwise a manual untick would be restored every frame.
+            if (string.Equals(areaId, this.lastIslandAreaId, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            this.lastIslandAreaId = areaId;
+
             var island = IslandTable.Match(areaId);
             if (island == null)
             {

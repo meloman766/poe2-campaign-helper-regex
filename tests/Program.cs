@@ -237,7 +237,7 @@ namespace RegexChecks
             {
                 Console.WriteLine($"replay {replayPath}:");
                 var area = string.Empty;
-                var detected = new System.Collections.Generic.Dictionary<string, string>();
+                var detected = new System.Collections.Generic.Dictionary<string, (string Area, string Line)>();
                 var ring = new System.Collections.Generic.Queue<string>();
                 using var replayStream = new System.IO.FileStream(replayPath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite);
                 using var replayReader = new System.IO.StreamReader(replayStream);
@@ -262,13 +262,15 @@ namespace RegexChecks
                     var bonus = BonusAutoRules.Match(line, area);
                     if (bonus != null && !detected.ContainsKey(bonus))
                     {
-                        detected[bonus] = area;
+                        detected[bonus] = (area, line.Trim());
                     }
                 }
 
                 foreach (var pair in detected.OrderBy(p => p.Key))
                 {
-                    Console.WriteLine($"  {pair.Key,-14} area '{pair.Value}'");
+                    var line = pair.Value.Line;
+                    var cut = line.IndexOf("] ", StringComparison.Ordinal);
+                    Console.WriteLine($"  {pair.Key,-14} area '{pair.Value.Area}' | {(cut > 0 ? line.Substring(cut + 2) : line)}");
                 }
 
                 Console.WriteLine($"  total detected: {detected.Count}");
