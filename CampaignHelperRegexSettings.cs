@@ -62,6 +62,12 @@ namespace CampaignHelperRegex
         /// <summary>Gets or sets a value indicating whether the window is pinned (only pin and regex stay usable).</summary>
         public bool Pinned;
 
+        /// <summary>Gets or sets a value indicating whether the main window is collapsed to its header.</summary>
+        public bool MainCollapsed;
+
+        /// <summary>Gets or sets a value indicating whether the islands panel is collapsed.</summary>
+        public bool IslandsCollapsed;
+
         /// <summary>Gets the ids of visited Act 4 islands.</summary>
         public List<string> DoneIslands = new();
 

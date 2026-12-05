@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.6.2";
+        private const string PluginVersion = "3.7.0";
 
         private DiagnosticLog? log;
 
@@ -387,6 +387,19 @@ namespace CampaignHelperRegex
             this.DrawOwnHeader(act);
             ImGui.SetWindowFontScale(scale);
 
+            if (this.Settings.MainCollapsed)
+            {
+                this.FinishWindow();
+
+                if (this.lastAct == 4)
+                {
+                    this.DrawIslands();
+                }
+
+                this.SaveIfPending();
+                return;
+            }
+
             var (charLevel, areaLevel) = this.ReadLevels();
             var deathsSaved = this.Settings.Deaths ??= new Dictionary<string, int>();
             deathsSaved.TryGetValue(this.characterName ?? string.Empty, out var deathCount);
@@ -440,19 +453,8 @@ namespace CampaignHelperRegex
                         done.Remove(entry.Id);
                     }
 
-                    if (isDone)
-                    {
-                        if (!done.Contains(entry.Id))
-                        {
-                            done.Add(entry.Id);
-                        }
-                    }
-                    else
-                    {
-                        done.Remove(entry.Id);
-                    }
-
                     this.Settings.DoneBonuses = done;
+
                     this.bonusSaveAt = Now() + 0.5d;
                     this.log?.Info($"bonus {entry.Id} -> {(isDone ? "done" : "open")} (manual)");
                 }
@@ -515,12 +517,9 @@ namespace CampaignHelperRegex
                 this.DrawIslands();
             }
 
-            if (this.bonusSaveAt > 0d && Now() >= this.bonusSaveAt)
-            {
-                this.bonusSaveAt = 0d;
-                this.SaveSettings();
-            }
+            this.SaveIfPending();
         }
+
 
         /// <summary>Reads the character level and the current area level.</summary>
         private (int Character, int Area) ReadLevels()
@@ -570,6 +569,21 @@ namespace CampaignHelperRegex
                 ImGui.PopStyleColor();
             }
         }
+        /// <summary>Writes the settings when a debounce timer has elapsed.</summary>
+        private void SaveIfPending()
+        {
+            this.SaveIfPending();
+        }
+
+        /// <summary>Stores the window geometry and closes the window.</summary>
+        private void FinishWindow()
+        {
+            this.Settings.BonusPosition = ImGui.GetWindowPos();
+            this.mainWindowSize = ImGui.GetWindowSize();
+            ImGui.SetWindowFontScale(1f);
+            ImGui.End();
+            ImGui.PopStyleVar(2);
+        }
         /// <summary>
         ///     Own header row: the window title on the left, the pin button at the very right edge.
         ///     The row is also the drag handle, except when the window is pinned.
@@ -585,9 +599,28 @@ namespace CampaignHelperRegex
             ImGui.TextUnformatted($"Бонусы - {BonusTable.ActName(act)}");
 
             var rightEdge = ImGui.GetWindowWidth() - style.WindowPadding.X;
-            var targetX = rightEdge - pinButton.X;
+            var collapseButton = new Vector2(16f, pinButton.Y);
+            var targetX = rightEdge - pinButton.X - collapseButton.X - 4f;
 
             ImGui.SameLine(Math.Max(targetX, ImGui.GetCursorPosX() + 8f));
+
+            var collapsed = this.Settings.MainCollapsed;
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.14f, 0.16f, 0.22f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.26f, 0.32f, 0.46f, 1f));
+            if (ImGui.Button(collapsed ? "+##expand" : "_##collapse", collapseButton))
+            {
+                this.Settings.MainCollapsed = !collapsed;
+                this.SaveSettings();
+            }
+
+            ImGui.PopStyleColor(2);
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(collapsed ? "развернуть" : "свернуть в заголовок");
+            }
+
+            ImGui.SameLine();
 
             var pinned = this.Settings.Pinned;
             ImGui.PushStyleColor(ImGuiCol.Button, pinned ? new Vector4(0.30f, 0.38f, 0.55f, 1f) : new Vector4(0.14f, 0.16f, 0.22f, 1f));
@@ -789,6 +822,35 @@ namespace CampaignHelperRegex
 
             var done = IslandTable.All.Count(i => visited.Contains(i.Id));
             ImGui.TextColored(Gold, $"Острова {done}/{IslandTable.All.Count}");
+
+            var textWidth = ImGui.CalcTextSize($"Острова {done}/{IslandTable.All.Count}").X;
+            var collapseWidth = 16f;
+            var collapseX = ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X - collapseWidth;
+            ImGui.SameLine(Math.Max(collapseX, textWidth + 20f));
+
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.14f, 0.16f, 0.22f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.26f, 0.32f, 0.46f, 1f));
+            if (ImGui.Button(this.Settings.IslandsCollapsed ? "+##islands_expand" : "_##islands_collapse", new Vector2(collapseWidth, 0f)))
+            {
+                this.Settings.IslandsCollapsed = !this.Settings.IslandsCollapsed;
+                this.SaveSettings();
+            }
+
+            ImGui.PopStyleColor(2);
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(this.Settings.IslandsCollapsed ? "развернуть" : "свернуть");
+            }
+
+            if (this.Settings.IslandsCollapsed)
+            {
+                ImGui.SetWindowFontScale(1f);
+                ImGui.End();
+                ImGui.PopStyleVar(2);
+                return;
+            }
+
             ImGui.Separator();
 
             if (this.Settings.Pinned)
