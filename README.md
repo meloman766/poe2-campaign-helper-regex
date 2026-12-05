@@ -2,6 +2,14 @@
 
 # CampaignHelperRegex — PoE2
 
+[![release](https://img.shields.io/github/v/release/meloman766/poe2-campaign-helper-regex?label=release)](https://github.com/meloman766/poe2-campaign-helper-regex/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/meloman766/poe2-campaign-helper-regex/total?label=downloads)](https://github.com/meloman766/poe2-campaign-helper-regex/releases)
+[![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)](#)
+
+## ➡ [Скачать последнюю версию](https://github.com/meloman766/poe2-campaign-helper-regex/releases/latest) ⬅
+
+Архив содержит папку `CampaignHelperRegex` — распаковать в `<GameHelper>\Plugins\`.
+
 Один плагин для GameHelper: **бонусы актов 1–4** (что взято, что нет) и **кнопка regex** для поиска у вендора.
 
 > Только акты 1–4. Интерлюдии и эндгейм не отслеживаются.

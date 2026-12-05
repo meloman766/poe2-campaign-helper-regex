@@ -2,6 +2,14 @@
 
 # CampaignHelperRegex — PoE2
 
+[![release](https://img.shields.io/github/v/release/meloman766/poe2-campaign-helper-regex?label=release)](https://github.com/meloman766/poe2-campaign-helper-regex/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/meloman766/poe2-campaign-helper-regex/total?label=downloads)](https://github.com/meloman766/poe2-campaign-helper-regex/releases)
+[![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)](#)
+
+## ➡ [Download the latest release](https://github.com/meloman766/poe2-campaign-helper-regex/releases/latest) ⬅
+
+The archive contains the `CampaignHelperRegex` folder — extract it into `<GameHelper>\Plugins\`.
+
 A single [GameHelper](https://github.com/MordWraith/Gamehelper) plugin: **permanent bonuses of Acts 1–4** (what you already have, what you missed) and a **regex button** for vendor / stash search.
 
 > Acts 1–4 only. Interludes and endgame are not tracked.
