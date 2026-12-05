@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.7.2";
+        private const string PluginVersion = "3.8.0";
 
         private DiagnosticLog? log;
 
@@ -49,6 +49,7 @@ namespace CampaignHelperRegex
         private double deathsReplyUntil;
         private Vector2 mainWindowSize = new(300f, 200f);
         private string lastIslandAreaId = string.Empty;
+        private bool inInterlude;
         private int lastAct = 1;
         private double bonusSaveAt;
 
@@ -379,7 +380,8 @@ namespace CampaignHelperRegex
                 flags |= ImGuiWindowFlags.NoMove;
             }
 
-            if (!ImGui.Begin($"Бонусы - {BonusTable.ActName(act)}###campaignhelperregex_window", flags))
+            var title = this.inInterlude ? "Бонусы - Интерлюдия" : $"Бонусы - {BonusTable.ActName(act)}";
+            if (!ImGui.Begin($"{title}###campaignhelperregex_window", flags))
             {
                 ImGui.End();
                 ImGui.PopStyleVar(2);
@@ -393,7 +395,7 @@ namespace CampaignHelperRegex
             {
                 this.FinishWindow();
 
-                if (this.lastAct == 4)
+                if (this.lastAct == 4 && !this.inInterlude)
                 {
                     this.DrawIslands();
                 }
@@ -436,6 +438,12 @@ namespace CampaignHelperRegex
                 ImGui.BeginDisabled();
             }
 
+            if (this.inInterlude)
+            {
+                ImGui.TextDisabled("(В 1.0 интерлюдии не будет)");
+            }
+            else
+            {
             foreach (var entry in entries)
             {
                 var isDone = done.Contains(entry.Id);
@@ -502,6 +510,7 @@ namespace CampaignHelperRegex
                 this.Settings.DoneBonuses = done;
                 this.bonusSaveAt = Now() + 0.5d;
             }
+            }
 
             if (this.Settings.Pinned)
             {
@@ -514,7 +523,7 @@ namespace CampaignHelperRegex
             ImGui.End();
             ImGui.PopStyleVar(2);
 
-            if (this.lastAct == 4)
+            if (this.lastAct == 4 && !this.inInterlude)
             {
                 this.DrawIslands();
             }
@@ -943,6 +952,15 @@ namespace CampaignHelperRegex
                 else if (id.StartsWith("G4", StringComparison.Ordinal))
                 {
                     detected = 4;
+                }
+
+                if (id.StartsWith("P", StringComparison.Ordinal))
+                {
+                    this.inInterlude = true;
+                }
+                else if (id.StartsWith("G", StringComparison.Ordinal))
+                {
+                    this.inInterlude = false;
                 }
 
                 this.MarkIslandVisit(id);
