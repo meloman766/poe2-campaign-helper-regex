@@ -74,6 +74,12 @@ namespace CampaignHelperRegex
         /// <summary>Gets the death counter per character name.</summary>
         public Dictionary<string, int> Deaths = new();
 
+        /// <summary>Gets the collected bonus ids per character.</summary>
+        public Dictionary<string, List<string>> BonusByCharacter = new();
+
+        /// <summary>Gets the visited Act 4 island ids per character.</summary>
+        public Dictionary<string, List<string>> IslandsByCharacter = new();
+
         /// <summary>Gets or sets the ids of collected bonuses.</summary>
         public List<string> DoneBonuses = new();
 

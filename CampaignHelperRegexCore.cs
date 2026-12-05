@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.9.0";
+        private const string PluginVersion = "3.10.1";
 
         private DiagnosticLog? log;
 
@@ -44,6 +44,9 @@ namespace CampaignHelperRegex
         private ClientLogTail? logTail;
         private string currentAreaId = string.Empty;
         private string characterName = string.Empty;
+        private string progressOwner = string.Empty;
+        private List<string> doneBonuses = new();
+        private List<string> doneIslands = new();
         private double chatAt;
         private string chatCommand = string.Empty;
         private double deathsReplyUntil;
@@ -79,7 +82,7 @@ namespace CampaignHelperRegex
             }
 
             this.Settings.Vendor ??= new VendorSettings();
-            this.Settings.DoneBonuses ??= new List<string>();
+            this.EnsureProgressForCharacter();
             this.log = new DiagnosticLog(this.DllDirectory) { Enabled = true };
 
             this.StartLogTail();
@@ -89,7 +92,7 @@ namespace CampaignHelperRegex
             this.dropped = built.Dropped;
             this.log.Info($"enable v{PluginVersion}: regex='{this.lastRegex}' " +
                           $"({this.lastRegex.Length}/{RegexBuilder.LimitFor(this.Settings.Vendor)} chars, " +
-                          $"dropped={this.dropped.Count}, done bonuses={this.Settings.DoneBonuses.Count})");
+                          $"dropped={this.dropped.Count}, done bonuses={this.doneBonuses.Count})");
         }
 
         /// <inheritdoc/>
@@ -363,7 +366,8 @@ namespace CampaignHelperRegex
         {
             var act = this.DetectAct();
             var entries = BonusTable.ForAct(act);
-            var done = this.Settings.DoneBonuses ??= new List<string>();
+            this.EnsureProgressForCharacter();
+            var done = this.doneBonuses;
             var scale = Math.Clamp(this.Settings.BonusFontScale, 0.6f, 1.2f);
 
             ImGui.SetNextWindowPos(this.Settings.BonusPosition, ImGuiCond.FirstUseEver);
@@ -463,7 +467,7 @@ namespace CampaignHelperRegex
                         done.Remove(entry.Id);
                     }
 
-                    this.Settings.DoneBonuses = done;
+
 
                     this.bonusSaveAt = Now() + 0.5d;
                     this.log?.Info($"bonus {entry.Id} -> {(isDone ? "done" : "open")} (manual)");
@@ -507,7 +511,7 @@ namespace CampaignHelperRegex
             if (ImGui.SmallButton("сброс акта"))
             {
                 done.RemoveAll(id => entries.Any(e => e.Id == id));
-                this.Settings.DoneBonuses = done;
+
                 this.bonusSaveAt = Now() + 0.5d;
             }
             }
@@ -532,6 +536,79 @@ namespace CampaignHelperRegex
         }
 
 
+        /// <summary>
+        ///     Switches the working lists to the current character. Old installs kept one global list,
+        ///     so it is migrated into the bucket of the character that is active right now.
+        /// </summary>
+        private void EnsureProgressForCharacter()
+        {
+            var owner = string.IsNullOrEmpty(this.characterName) ? "unknown" : this.characterName;
+            if (owner == this.progressOwner && this.doneBonuses != null && this.doneIslands != null)
+            {
+                return;
+            }
+
+            var bonuses = this.Settings.BonusByCharacter ??= new Dictionary<string, List<string>>();
+            var islands = this.Settings.IslandsByCharacter ??= new Dictionary<string, List<string>>();
+
+            if (!bonuses.TryGetValue(owner, out var bonusList))
+            {
+                bonusList = new List<string>();
+                bonuses[owner] = bonusList;
+            }
+
+            if (!islands.TryGetValue(owner, out var islandList))
+            {
+                islandList = new List<string>();
+                islands[owner] = islandList;
+            }
+
+            // Old global lists are parked under "legacy" so they never leak into a new character.
+            var legacyBonuses = this.Settings.DoneBonuses;
+            if (legacyBonuses is { Count: > 0 })
+            {
+                if (!bonuses.TryGetValue("legacy", out var legacyBucket))
+                {
+                    legacyBucket = new List<string>();
+                    bonuses["legacy"] = legacyBucket;
+                }
+
+                foreach (var id in legacyBonuses)
+                {
+                    if (!legacyBucket.Contains(id))
+                    {
+                        legacyBucket.Add(id);
+                    }
+                }
+
+                this.Settings.DoneBonuses = new List<string>();
+            }
+
+            var legacyIslands = this.Settings.DoneIslands;
+            if (legacyIslands is { Count: > 0 })
+            {
+                if (!islands.TryGetValue("legacy", out var legacyIslandBucket))
+                {
+                    legacyIslandBucket = new List<string>();
+                    islands["legacy"] = legacyIslandBucket;
+                }
+
+                foreach (var id in legacyIslands)
+                {
+                    if (!legacyIslandBucket.Contains(id))
+                    {
+                        legacyIslandBucket.Add(id);
+                    }
+                }
+
+                this.Settings.DoneIslands = new List<string>();
+            }
+
+            this.doneBonuses = bonusList;
+            this.doneIslands = islandList;
+            this.progressOwner = owner;
+            this.log?.Info($"progress owner -> '{owner}' (bonuses={bonusList.Count}, islands={islandList.Count})");
+        }
         /// <summary>Reads the character level and the current area level.</summary>
         private (int Character, int Area) ReadLevels()
         {
@@ -794,14 +871,15 @@ namespace CampaignHelperRegex
                 return;
             }
 
-            var visited = this.Settings.DoneIslands ??= new List<string>();
+            this.EnsureProgressForCharacter();
+            var visited = this.doneIslands;
             if (visited.Contains(island.Id))
             {
                 return;
             }
 
             visited.Add(island.Id);
-            this.Settings.DoneIslands = visited;
+
             this.bonusSaveAt = Now() + 0.5d;
             this.log?.Info($"island {island.Id} ({island.Name}) visited, area '{areaId}'");
         }
@@ -811,7 +889,8 @@ namespace CampaignHelperRegex
         /// </summary>
         private void DrawIslands()
         {
-            var visited = this.Settings.DoneIslands ??= new List<string>();
+            this.EnsureProgressForCharacter();
+            var visited = this.doneIslands;
             var gap = 6f;
             var position = new Vector2(
                 this.Settings.BonusPosition.X + this.mainWindowSize.X + gap,
@@ -897,7 +976,7 @@ namespace CampaignHelperRegex
                         visited.Remove(island.Id);
                     }
 
-                    this.Settings.DoneIslands = visited;
+        
                     this.bonusSaveAt = Now() + 0.5d;
                     this.log?.Info($"island {island.Id} -> {(isDone ? "visited" : "open")} (manual)");
                 }
@@ -1166,7 +1245,8 @@ namespace CampaignHelperRegex
                 }
             }
 
-            var done = this.Settings.DoneBonuses ??= new List<string>();
+            this.EnsureProgressForCharacter();
+            var done = this.doneBonuses;
             var changed = false;
             var guard = 0;
 
@@ -1220,7 +1300,7 @@ namespace CampaignHelperRegex
 
             if (changed)
             {
-                this.Settings.DoneBonuses = done;
+
                 this.bonusSaveAt = Now() + 0.5d;
             }
         }
