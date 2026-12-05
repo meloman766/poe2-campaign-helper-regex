@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.6.0";
+        private const string PluginVersion = "3.6.1";
 
         private DiagnosticLog? log;
 
@@ -786,8 +786,14 @@ namespace CampaignHelperRegex
                 ImGui.BeginDisabled();
             }
 
-            foreach (var island in IslandTable.All)
+            for (var index = 0; index < IslandTable.All.Count; index++)
             {
+                var island = IslandTable.All[index];
+                ImGui.PushStyleColor(ImGuiCol.Text, Grey);
+                ImGui.TextUnformatted($"{index + 1}.");
+                ImGui.PopStyleColor();
+                ImGui.SameLine();
+
                 var isDone = visited.Contains(island.Id);
                 if (ImGui.Checkbox($"##{island.Id}", ref isDone))
                 {
