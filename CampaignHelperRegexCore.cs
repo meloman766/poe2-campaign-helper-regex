@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.10.1";
+        private const string PluginVersion = "3.11.0";
 
         private DiagnosticLog? log;
 
@@ -137,7 +137,7 @@ namespace CampaignHelperRegex
             var v = this.Settings.Vendor ??= new VendorSettings();
 
             ImGui.TextDisabled("Строка поиска собирается из галочек ниже.");
-            ImGui.Text($"Результат ({this.lastRegex.Length}/{RegexBuilder.LimitFor(v)} симв.): ");
+            ImGui.Text($"Результат ({this.lastRegex.Length}/{RegexBuilder.LimitFor(v)} симв., {(v.OrMode ? "ИЛИ" : "И")}): ");
             ImGui.SameLine();
             ImGui.PushStyleColor(ImGuiCol.Text, this.lastRegex.Length == 0 ? Red : Green);
             ImGui.TextWrapped(this.lastRegex.Length == 0 ? "(пусто)" : this.lastRegex);
@@ -190,7 +190,9 @@ namespace CampaignHelperRegex
             ImGui.SetNextItemWidth(140f);
             ImGui.DragInt("Лимит символов", ref v.MaxLength, 5f, RegexBuilder.LegacyMaxLength, RegexBuilder.DefaultMaxLength);
             ImGui.SameLine();
-            ImGui.Checkbox("OR вместо AND", ref v.OrMode);
+            ImGui.Checkbox("ИЛИ вместо И", ref v.OrMode);
+            ImGui.SameLine();
+            ImGui.TextDisabled(v.OrMode ? "(любой из терминов)" : "(все термины сразу)");
 
             ImGui.Separator();
             if (ImGui.CollapsingHeader("Качество редкость сокеты"))

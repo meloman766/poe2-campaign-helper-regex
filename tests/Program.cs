@@ -308,6 +308,20 @@ namespace RegexChecks
             Check(BonusAutoRules.Match(": x has received +5 to [Intelligence|Intelligence].", "G4_4_2") == "a4_tattoo_cold", "Int pillar not mapped");
             Check(BonusAutoRules.Match(": x has received +5 to [Strength|Strength].", "G4_4_2") == "a4_tattoo_fire", "Str pillar not mapped");
             Check(BonusAutoRules.Match(": x has received +5 to [Dexterity|Dexterity].", "G4_4_2") == "a4_tattoo_lightning", "Dex pillar not mapped");
+            // physical damage must match the mod, not the weapon property line
+            var phys = RegexBuilder.Build(new VendorSettings
+            {
+                PhysicalDamage = true, ClassSceptres = false, ClassHelmets = false, ClassBoots = false,
+                ClassAmulets = false, MaxLength = 250,
+            });
+            Console.WriteLine($"  physical (mod)                 -> {phys}");
+            var physInner = phys.Trim('"');
+            Check(System.Text.RegularExpressions.Regex.IsMatch("Adds 4 to 8 Physical Damage", physInner, System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                "flat physical mod not matched");
+            Check(System.Text.RegularExpressions.Regex.IsMatch("35% increased Physical Damage", physInner, System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                "increased physical mod not matched");
+            Check(!System.Text.RegularExpressions.Regex.IsMatch("Physical Damage: 12-24", physInner, System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                "weapon property line must not match");
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
         }
