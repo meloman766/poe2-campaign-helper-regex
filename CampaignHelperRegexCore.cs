@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.12.2";
+        private const string PluginVersion = "3.13.0";
 
         private DiagnosticLog? log;
 
@@ -682,6 +682,17 @@ namespace CampaignHelperRegex
                 var player = area.Player;
                 if (player != null && player.TryGetComponent<Player>(out var component) && component != null)
                 {
+                    // The game keeps the character name in the player component: no log line needed.
+                    var gameName = component.Name;
+                    if (!string.IsNullOrWhiteSpace(gameName) &&
+                        (!this.characterVerified || !string.Equals(this.characterName, gameName, StringComparison.Ordinal)))
+                    {
+                        this.characterName = gameName.Trim();
+                        this.suggestedCharacter = this.characterName;
+                        this.characterVerified = true;
+                        this.EnsureProgressForCharacter();
+                    }
+
                     return (component.Level, areaLevel);
                 }
 
