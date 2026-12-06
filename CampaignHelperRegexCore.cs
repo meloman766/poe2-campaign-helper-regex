@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.12.0";
+        private const string PluginVersion = "3.12.2";
 
         private DiagnosticLog? log;
 
@@ -44,6 +44,8 @@ namespace CampaignHelperRegex
         private ClientLogTail? logTail;
         private string currentAreaId = string.Empty;
         private string characterName = string.Empty;
+        private string suggestedCharacter = string.Empty;
+        private bool characterVerified;
         private string progressOwner = string.Empty;
         private List<string> doneBonuses = new();
         private List<string> doneIslands = new();
@@ -82,6 +84,13 @@ namespace CampaignHelperRegex
             }
 
             this.Settings.Vendor ??= new VendorSettings();
+
+            if (!string.IsNullOrWhiteSpace(this.Settings.CharacterOverride))
+            {
+                this.characterName = this.Settings.CharacterOverride.Trim();
+                this.suggestedCharacter = this.characterName;
+                this.characterVerified = true;
+            }
             this.EnsureProgressForCharacter();
             this.log = new DiagnosticLog(this.DllDirectory) { Enabled = true };
 
@@ -171,6 +180,7 @@ namespace CampaignHelperRegex
             ImGui.SameLine();
             ImGui.TextDisabled(this.logTail is { Running: true } tail ? $"лог: {tail.Path}" : "лог не подключён");
             ImGui.InputText("Client.txt (пусто = рядом с игрой)", ref this.Settings.LogPathOverride, 260);
+            ImGui.InputText("Имя персонажа (пусто = из лога)", ref this.Settings.CharacterOverride, 64);
 
             ImGui.Checkbox("Кнопка regex в окне", ref this.Settings.ShowButton);
             ImGui.SameLine();
@@ -412,7 +422,8 @@ namespace CampaignHelperRegex
 
             var (charLevel, areaLevel) = this.ReadLevels();
             var deathsSaved = this.Settings.Deaths ??= new Dictionary<string, int>();
-            deathsSaved.TryGetValue(this.characterName ?? string.Empty, out var deathCount);
+            var deathsOwner = this.characterVerified ? this.characterName : this.suggestedCharacter;
+            deathsSaved.TryGetValue(deathsOwner ?? string.Empty, out var deathCount);
 
             if (!this.Settings.BonusPlaced)
             {
@@ -424,7 +435,10 @@ namespace CampaignHelperRegex
 
             ImGui.TextColored(Gold, $"{doneInAct}/{entries.Count}");
             ImGui.SameLine();
-            ImGui.TextDisabled(string.IsNullOrEmpty(this.characterName) ? "чар: ?" : $"чар: {this.characterName}");
+            var shownCharacter = this.characterVerified
+                ? this.characterName
+                : (string.IsNullOrEmpty(this.suggestedCharacter) ? "?" : this.suggestedCharacter + "?");
+            ImGui.TextDisabled($"чар: {shownCharacter}");
             ImGui.SameLine();
             ImGui.TextDisabled($"всего {totalDone}/{BonusTable.All.Count}");
 
@@ -546,7 +560,9 @@ namespace CampaignHelperRegex
         /// </summary>
         private void EnsureProgressForCharacter()
         {
-            var owner = string.IsNullOrEmpty(this.characterName) ? "unknown" : this.characterName;
+            var owner = this.characterVerified && !string.IsNullOrEmpty(this.characterName)
+                ? this.characterName
+                : "unknown";
             if (owner == this.progressOwner && this.doneBonuses != null && this.doneIslands != null)
             {
                 return;
@@ -608,10 +624,18 @@ namespace CampaignHelperRegex
                 this.Settings.DoneIslands = new List<string>();
             }
 
-            this.doneBonuses = bonusList;
-            this.doneIslands = islandList;
+            // Ticks collected before the name was known follow the character once it appears.
+            if (this.progressOwner == "unknown" && owner != "unknown")
+            {
+                this.MergeInto("unknown", owner);
+                bonuses.TryGetValue(owner, out bonusList);
+                islands.TryGetValue(owner, out islandList);
+            }
+
+            this.doneBonuses = bonusList ?? new List<string>();
+            this.doneIslands = islandList ?? new List<string>();
             this.progressOwner = owner;
-            this.log?.Info($"progress owner -> '{owner}' (bonuses={bonusList.Count}, islands={islandList.Count})");
+            this.log?.Info($"progress owner -> '{owner}' (bonuses={this.doneBonuses.Count}, islands={this.doneIslands.Count})");
         }
         /// <summary>Moves the ticks of one bucket into another (used for the "unknown" bucket).</summary>
         private void MergeInto(string from, string to)
@@ -1284,8 +1308,6 @@ namespace CampaignHelperRegex
                 }
             }
 
-            this.EnsureProgressForCharacter();
-            var done = this.doneBonuses;
             var changed = false;
             var guard = 0;
 
@@ -1300,6 +1322,9 @@ namespace CampaignHelperRegex
                 if (DeathTracker.TryParseSlain(line, out var slainName))
                 {
                     this.characterName = slainName;
+                    this.suggestedCharacter = slainName;
+                    this.characterVerified = true;
+                    this.EnsureProgressForCharacter();
                     var deaths = this.Settings.Deaths ??= new Dictionary<string, int>();
                     deaths.TryGetValue(slainName, out var current);
                     deaths[slainName] = current + 1;
@@ -1308,11 +1333,15 @@ namespace CampaignHelperRegex
                     continue;
                 }
 
-                if (BonusAutoRules.TryParseCharacter(line, out var name))
+                if (BonusAutoRules.TryParseCharacterHint(line, out var hintOwner))
                 {
-                    this.characterName = name;
+                    this.characterName = hintOwner;
+                    this.suggestedCharacter = hintOwner;
+                    this.characterVerified = true;
+                    this.EnsureProgressForCharacter();
                 }
 
+                var done = this.doneBonuses;
                 if (DeathTracker.TryParseDeathsReply(line, out var reported) && reported > 0)
                 {
                     var deaths = this.Settings.Deaths ??= new Dictionary<string, int>();

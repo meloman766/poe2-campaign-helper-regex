@@ -77,6 +77,9 @@ namespace CampaignHelperRegex
         /// <summary>Gets the collected bonus ids per character.</summary>
         public Dictionary<string, List<string>> BonusByCharacter = new();
 
+        /// <summary>Gets or sets a forced character name (empty = detect from the log).</summary>
+        public string CharacterOverride = string.Empty;
+
         /// <summary>Gets the visited Act 4 island ids per character.</summary>
         public Dictionary<string, List<string>> IslandsByCharacter = new();
 
