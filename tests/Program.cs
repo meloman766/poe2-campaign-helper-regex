@@ -322,6 +322,32 @@ namespace RegexChecks
                 "increased physical mod not matched");
             Check(!System.Text.RegularExpressions.Regex.IsMatch("Physical Damage: 12-24", physInner, System.Text.RegularExpressions.RegexOptions.IgnoreCase),
                 "weapon property line must not match");
+            // character name detection: three shapes, no NPC dialogue
+            Console.WriteLine("character hints:");
+            const string pre = "2026/12/06 13:05:04 16599796 3ef23348 [INFO Client 26504] ";
+            string[] positives =
+            {
+                pre + ": Solo_TestD (Mercenary) is now level 2",
+                pre + ": Solo_TestD has received +10% to [Resistances|Cold Resistance].",
+                pre + ": Solo_TestD has been slain.",
+                pre + ": 无能开发傻逼 has received +30 to [Spirit|Spirit].",
+            };
+            foreach (var line in positives)
+            {
+                Check(BonusAutoRules.TryParseCharacterHint(line, out var who) && who.StartsWith("Solo") ^ who.StartsWith("无能"),
+                    $"character hint not parsed: {line}");
+            }
+
+            string[] negatives =
+            {
+                pre + "Beira of the Rotten Pack: Swell!",
+                pre + "The King in the Mists: Why do you hate us for wanting to exist?",
+                pre + "Generating level 5 area \"G1_2\"",
+            };
+            foreach (var line in negatives)
+            {
+                Check(!BonusAutoRules.TryParseCharacterHint(line, out _), $"NPC/area line parsed as a character: {line}");
+            }
             Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
             return failures == 0 ? 0 : 1;
         }

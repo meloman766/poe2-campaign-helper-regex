@@ -30,7 +30,7 @@ namespace CampaignHelperRegex
         private static readonly Vector4 Green = new(0.55f, 0.95f, 0.55f, 1f);
         private static readonly Vector4 Orange = new(1f, 0.65f, 0.20f, 1f);
 
-        private const string PluginVersion = "3.11.2";
+        private const string PluginVersion = "3.12.0";
 
         private DiagnosticLog? log;
 
@@ -424,6 +424,8 @@ namespace CampaignHelperRegex
 
             ImGui.TextColored(Gold, $"{doneInAct}/{entries.Count}");
             ImGui.SameLine();
+            ImGui.TextDisabled(string.IsNullOrEmpty(this.characterName) ? "чар: ?" : $"чар: {this.characterName}");
+            ImGui.SameLine();
             ImGui.TextDisabled($"всего {totalDone}/{BonusTable.All.Count}");
 
             this.DrawLevelAndPin(charLevel, areaLevel);
@@ -610,6 +612,41 @@ namespace CampaignHelperRegex
             this.doneIslands = islandList;
             this.progressOwner = owner;
             this.log?.Info($"progress owner -> '{owner}' (bonuses={bonusList.Count}, islands={islandList.Count})");
+        }
+        /// <summary>Moves the ticks of one bucket into another (used for the "unknown" bucket).</summary>
+        private void MergeInto(string from, string to)
+        {
+            if (from == to)
+            {
+                return;
+            }
+
+            var bonuses = this.Settings.BonusByCharacter ??= new Dictionary<string, List<string>>();
+            var islands = this.Settings.IslandsByCharacter ??= new Dictionary<string, List<string>>();
+
+            if (bonuses.Remove(from, out var oldBonuses) && bonuses.TryGetValue(to, out var newBonuses))
+            {
+                foreach (var id in oldBonuses)
+                {
+                    if (!newBonuses.Contains(id))
+                    {
+                        newBonuses.Add(id);
+                    }
+                }
+
+                this.log?.Info($"progress '{from}' merged into '{to}': {oldBonuses.Count} bonuses");
+            }
+
+            if (islands.Remove(from, out var oldIslands) && islands.TryGetValue(to, out var newIslands))
+            {
+                foreach (var id in oldIslands)
+                {
+                    if (!newIslands.Contains(id))
+                    {
+                        newIslands.Add(id);
+                    }
+                }
+            }
         }
         /// <summary>Reads the character level and the current area level.</summary>
         private (int Character, int Area) ReadLevels()
